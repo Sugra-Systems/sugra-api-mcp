@@ -111,6 +111,15 @@ def _clean_error(payload: dict[str, Any]) -> dict[str, Any]:
     return _bounded_error(result)
 
 
+def _object_or_empty(value: Any) -> dict[str, Any]:
+    """The value when it is an object, else an empty one.
+
+    The projections read every envelope field through this, so a field the
+    API sent as a list, a string or a number reads as absent and never raises.
+    """
+    return value if isinstance(value, dict) else {}
+
+
 def _disclaimer_of(meta: dict[str, Any]) -> str:
     value = meta.get("disclaimer")
     return value if isinstance(value, str) and value else _FALLBACK_DISCLAIMER
@@ -199,13 +208,12 @@ def _project_screen(payload: dict[str, Any], secondary: bool = False) -> dict[st
     ``_compact_match`` carries them. ``review_reason`` is added whenever
     ``_review_reason`` finds a trigger, whatever the status: a ``hit`` whose
     meta reports degraded coverage carries it too. No trigger means exactly
-    the three keys. A ``meta`` that is not an object is read as an empty one.
+    the three keys. A ``data``, ``meta`` or ``data.screening`` that is not an
+    object is read as an empty one.
     """
-    data = payload.get("data") or {}
-    meta = payload.get("meta")
-    if not isinstance(meta, dict):
-        meta = {}
-    screening = data.get("screening") or {}
+    data = _object_or_empty(payload.get("data"))
+    meta = _object_or_empty(payload.get("meta"))
+    screening = _object_or_empty(data.get("screening"))
     matches = screening.get("matches") or []
     out: dict[str, Any] = {
         "status": screening.get("status"),
@@ -229,14 +237,13 @@ def _project_lookup(
     disclaimer}. `include` opts into fuller per-slice detail (ownership,
     adverse_media) appended in full form. Always carries the disclaimer; any
     pep / adverse content keeps its non-comprehensive coverage note. A
-    ``meta`` that is not an object is read as an empty one.
+    ``data``, ``meta``, ``data.entity`` or ``data.screening`` that is not an
+    object is read as an empty one.
     """
-    data = payload.get("data") or {}
-    meta = payload.get("meta")
-    if not isinstance(meta, dict):
-        meta = {}
-    entity = data.get("entity") or {}
-    screening = data.get("screening") or {}
+    data = _object_or_empty(payload.get("data"))
+    meta = _object_or_empty(payload.get("meta"))
+    entity = _object_or_empty(data.get("entity"))
+    screening = _object_or_empty(data.get("screening"))
     matches = [m for m in (screening.get("matches") or []) if isinstance(m, dict)]
 
     anchor_block = entity.get("anchor") or {}
@@ -367,9 +374,11 @@ async def sugra_entity_screen(
 
     Output is COMPACT to protect the agent context budget:
     `{status, matches:[{name, score, list, type, name_score?, secondary_fields?}], disclaimer}`.
-    The verdict `status` is one of `clear`, `review`, or `hit`. An answer can
-    also carry `review_reason`, with `stale_screening`, `list_freshness_stale`,
-    `coverage_degraded` and `lists_missing`. A match carries
+    The verdict `status` is one of `clear`, `review`, or `hit`. An answer with
+    any `status` can also carry `review_reason`, which holds whichever of
+    `stale_screening`, `list_freshness_stale`, `coverage_degraded` and
+    `lists_missing` the API sent. `list_freshness_stale` names the lists
+    marked stale, not the cause of the verdict. A match carries
     `name_score` and `secondary_fields` only when the call sends `dob`,
     `country` or `nationality` and the API returns them. `name_score` is the
     match score from the name alone, before the API re-scores the match with
