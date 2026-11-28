@@ -511,13 +511,15 @@ async def test_screen_with_a_screening_field_of_the_wrong_type_is_an_error(
 
 async def test_screen_without_a_string_status_is_an_error(monkeypatch) -> None:
     # The screen never answers without a verdict: a status that is absent,
-    # null or not a string, an absent screening or data included, is an
-    # error result naming the field.
+    # null or not a string, an absent or null screening or data included, is
+    # an error result naming the field.
     for payload in ({"data": {"screening": {"matches": []}}},
                     {"data": {"screening": {"status": None, "matches": []}}},
                     {"data": {"screening": {"status": 1, "matches": []}}},
                     {"data": {"screening": {"status": ["hit"], "matches": []}}},
                     {"data": {}},
+                    {"data": None, "meta": {"disclaimer": "Signal only."}},
+                    {"data": {"screening": None}},
                     {"meta": {"disclaimer": "Signal only."}}):
         fake = FakeClient(post_payload=payload)
         monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
@@ -681,12 +683,15 @@ def _flat(text: str) -> str:
 
 # The screen's former success key, `reason`, in each way a description can
 # name it as a key: backticked, quoted, bare right after "carry" or
-# "carries", or bare as a key inside a `{...}` shape.
+# "carries", or bare as a key inside a `{...}` shape, listed or followed by
+# its value after a colon. The quote class holds the two quote characters
+# and nothing else.
+_QUOTE = "[" + '"' + "'" + "]"
 _OLD_KEY = re.compile(
     r"`reason`"
-    r"|[\"']reason[\"']"
-    r"|\bcarr(?:y|ies)\s+reason\b"
-    r"|[{,]\s*reason\??\s*[,}]"
+    + "|" + _QUOTE + "reason" + _QUOTE
+    + r"|\bcarr(?:y|ies)\s+reason\b"
+    + r"|[{,]\s*reason\??\s*[,}:]"
 )
 
 
@@ -696,11 +701,20 @@ def test_the_old_key_pattern_catches_every_key_spelling() -> None:
                  "the answer carries reason when",
                  'the "reason" key', "the 'reason' key",
                  "`{status, matches, disclaimer, reason?}`",
-                 "{status, reason, disclaimer}"):
+                 "{status, reason, disclaimer}",
+                 # A bare key with its value after a colon, first or later.
+                 "{status: clear, reason: stale_screening}",
+                 "{reason: stale_screening, status: review}",
+                 "{status: review, reason?: stale_screening}"):
         assert _OLD_KEY.search(text), text
     for text in ("carry `review_reason`, which", "for that reason, the API",
-                 "the reason is", "review_reason"):
+                 "the reason is", "review_reason",
+                 "{status: review, review_reason: {stale_screening: true}}",
+                 "the reason: a stale list", "\\reason\\"):
         assert _OLD_KEY.search(text) is None, text
+    # The quote class is the two quote characters only, with no backslash.
+    assert "[" + '"' + "'" + "]reason" in _OLD_KEY.pattern
+    assert "[" + "\\" not in _OLD_KEY.pattern
 
 
 def test_screen_texts_wording_is_pinned(monkeypatch) -> None:
@@ -833,40 +847,136 @@ async def test_lookup_with_a_screening_field_of_the_wrong_type_is_an_error(
         assert result == _malformed_result(path, expected), payload
 
 
-async def test_lookup_reads_an_absent_or_null_screening_as_empty(monkeypatch) -> None:
-    # An absent or null data, screening or matches is read as empty, as it
-    # always was: the lookup composes slices, and an optional slice the API
-    # leaves unset is sent as null.
-    data_without_screening = {k: v for k, v in _LOOKUP_RAW["data"].items()
-                              if k != "screening"}
-    for data in (data_without_screening,
-                 {**_LOOKUP_RAW["data"], "screening": None},
-                 {**_LOOKUP_RAW["data"], "screening": {"status": "clear", "matches": None}}):
-        raw = {**_LOOKUP_RAW, "data": data}
+_LOOKUP_DATA_WITHOUT_SCREENING = {k: v for k, v in _LOOKUP_RAW["data"].items()
+                                  if k != "screening"}
+
+
+async def test_lookup_without_a_screening_verdict_is_an_error_but_null_matches_are_none(
+    monkeypatch,
+) -> None:
+    # An answer with no screening verdict never reads as a clean lookup: an
+    # absent or null data, or an absent or null screening on an answer the
+    # API did not mark partial, is the error result naming the field. A
+    # screening with a string status and absent or null matches still reads
+    # as no matches.
+    for raw, path in (
+        ({"meta": {"disclaimer": "Signal only."}}, "data"),
+        ({"data": None, "meta": {"disclaimer": "Signal only."}}, "data"),
+        ({**_LOOKUP_RAW, "data": _LOOKUP_DATA_WITHOUT_SCREENING}, "data.screening"),
+        ({**_LOOKUP_RAW, "data": {**_LOOKUP_RAW["data"], "screening": None}},
+         "data.screening"),
+    ):
+        fake = FakeClient(get_payload=raw)
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_lookup(anchor="lei", value="REQUESTED")
+
+        assert result == _malformed_result(path, "an object"), raw
+    for matches in ({"matches": None}, {}):
+        data = {**_LOOKUP_RAW["data"], "screening": {"status": "clear", **matches}}
+        fake = FakeClient(get_payload={**_LOOKUP_RAW, "data": data})
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_lookup(anchor="lei",
+                                                    value="5493001KJTIIGC8Y1R12")
+
+        assert result["screening"] == {"status": "clear", "top_matches": [],
+                                       "hit_count": 0}, matches
+        assert result["entity"]["name"] == "Acme PLC", matches
+
+
+async def test_lookup_without_a_data_envelope_is_an_error(monkeypatch) -> None:
+    # The API always sends data on a lookup answer; an absent or null one is
+    # malformed, whatever meta says, a partial answer included.
+    for meta in ({"disclaimer": "Signal only."}, {"partial": True}, None):
+        for raw in ({"meta": meta}, {"data": None, "meta": meta}):
+            fake = FakeClient(get_payload=raw)
+            monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+            result = await entities.sugra_entity_lookup(
+                anchor="lei", value="5493001KJTIIGC8Y1R12", include=["ownership"])
+
+            assert result == _malformed_result("data", "an object"), raw
+
+
+async def test_lookup_with_a_screening_without_a_string_status_is_an_error(
+    monkeypatch,
+) -> None:
+    # A present screening object carries the verdict in status: absent, null,
+    # a number or a list is the error result, as in the screen, partial or
+    # not.
+    for status in ({}, {"status": None}, {"status": 1}, {"status": ["hit"]}):
+        for partial in (False, True):
+            screening = {**_LOOKUP_RAW["data"]["screening"]}
+            del screening["status"]
+            raw = {"data": {**_LOOKUP_RAW["data"], "screening": {**screening, **status}},
+                   "meta": {**_LOOKUP_RAW["meta"], "partial": partial}}
+            fake = FakeClient(get_payload=raw)
+            monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+            result = await entities.sugra_entity_lookup(anchor="lei",
+                                                        value="5493001KJTIIGC8Y1R12")
+
+            assert result == _malformed_result("data.screening.status", "a string"), raw
+
+
+async def test_lookup_with_no_screening_on_a_partial_answer_reads_as_partial(
+    monkeypatch,
+) -> None:
+    # The API leaves data.screening null only for an entity with no real
+    # name (it never screens an empty name), and then marks the answer
+    # partial. That answer stays a partial one: no status, no matches, and
+    # partial true, so it is never read as clean.
+    for data in (_LOOKUP_DATA_WITHOUT_SCREENING,
+                 {**_LOOKUP_RAW["data"], "screening": None}):
+        raw = {"data": data, "meta": {**_LOOKUP_RAW["meta"], "partial": True}}
         fake = FakeClient(get_payload=raw)
         monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
 
         result = await entities.sugra_entity_lookup(anchor="lei",
                                                     value="5493001KJTIIGC8Y1R12")
 
-        status = (data.get("screening") or {}).get("status")
-        assert result["screening"] == {"status": status, "top_matches": [],
+        assert result["screening"] == {"status": None, "top_matches": [],
                                        "hit_count": 0}, data
+        assert result["partial"] is True, data
         assert result["entity"]["name"] == "Acme PLC", data
-    for raw in ({"meta": {"disclaimer": "Signal only."}},
-                {"data": None, "meta": {"disclaimer": "Signal only."}}):
-        fake = FakeClient(get_payload=raw)
-        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+        assert result["disclaimer"] == _LOOKUP_RAW["meta"]["disclaimer"], data
 
-        result = await entities.sugra_entity_lookup(anchor="lei", value="REQUESTED")
 
-        assert result == {
-            "entity": {"name": None, "anchor": "lei", "value": "REQUESTED",
-                       "status": None, "country": None},
-            "screening": {"status": None, "top_matches": [], "hit_count": 0},
-            "ids": {},
-            "disclaimer": "Signal only.",
-        }, raw
+async def test_lookup_with_no_screening_and_no_partial_mark_is_an_error(
+    monkeypatch,
+) -> None:
+    # Fail closed: without meta.partial set to true, an absent or null
+    # screening is the error result. A partial that is false, absent, a
+    # truthy value that is not true, or a meta that is not an object does
+    # not open the partial read.
+    for meta in ({**_LOOKUP_RAW["meta"], "partial": False},
+                 {"disclaimer": "Signal only."},
+                 {"partial": "true"}, {"partial": 1}, ["partial"], None):
+        for data in (_LOOKUP_DATA_WITHOUT_SCREENING,
+                     {**_LOOKUP_RAW["data"], "screening": None}):
+            fake = FakeClient(get_payload={"data": data, "meta": meta})
+            monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+            result = await entities.sugra_entity_lookup(anchor="lei",
+                                                        value="5493001KJTIIGC8Y1R12")
+
+            assert result == _malformed_result("data.screening", "an object"), (meta, data)
+
+
+def test_screening_parts_raises_on_an_error_and_never_returns_one() -> None:
+    # The error never comes back as a value a caller could unpack as the
+    # three parts: it is raised, and the success is a named result.
+    try:
+        entities._screening_parts({"data": {"screening": "hit"}})
+    except entities._MalformedAnswer as exc:
+        assert exc.result() == _malformed_result("data.screening", "an object")
+    else:
+        raise AssertionError("a malformed screening must raise")
+    parts = entities._screening_parts({"data": {"screening": {"status": "hit"}}})
+    assert isinstance(parts, entities._ScreeningParts)
+    assert parts.screening == {"status": "hit"}
+    assert parts.matches == []
 
 
 async def test_lookup_with_entity_that_is_not_an_object_reads_it_as_empty(monkeypatch) -> None:
