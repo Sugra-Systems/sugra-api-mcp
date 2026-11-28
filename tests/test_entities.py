@@ -499,6 +499,49 @@ async def test_screen_with_screening_that_is_not_an_object_reads_it_as_empty(
                                            "lists_missing": ["uk_ofsi"]}, screening
 
 
+async def test_screen_with_matches_that_are_not_a_list_reads_no_matches(monkeypatch) -> None:
+    # A matches that is not a list reads as no matches: a number does not
+    # raise, and a string or an object yields no characters or keys.
+    for matches in (7, "PUTIN", {"matched_name": "PUTIN", "score": 1.0}):
+        raw = {"data": {"screening": {"status": "hit", "matches": matches}},
+               "meta": {"disclaimer": "Signal only."}}
+        fake = FakeClient(post_payload=raw)
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_screen(name="Jane Doe")
+
+        assert result == {"status": "hit", "matches": [],
+                          "disclaimer": "Signal only."}, matches
+
+
+async def test_screen_skips_a_match_that_is_not_an_object(monkeypatch) -> None:
+    raw = {"data": {"screening": {"status": "hit", "matches": [
+        "PUTIN", 7, None, ["x"],
+        {"matched_name": "DOE, Jane", "score": 0.97, "list": "ofac_sdn",
+         "match_type": "name_exact"}]}},
+        "meta": {"disclaimer": "Signal only."}}
+    fake = FakeClient(post_payload=raw)
+    monkeypatch.setattr(entities, "get_client", lambda: fake)
+
+    result = await entities.sugra_entity_screen(name="Jane Doe")
+
+    assert result["matches"] == [{"name": "DOE, Jane", "score": 0.97,
+                                  "list": "ofac_sdn", "type": "name_exact"}]
+
+
+async def test_screen_with_a_payload_that_is_not_an_object_reads_it_as_empty(
+    monkeypatch,
+) -> None:
+    for payload in (["data"], "data"):
+        fake = FakeClient(post_payload=payload)
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_screen(name="Jane Doe")
+
+        assert result == {"status": None, "matches": [],
+                          "disclaimer": entities._FALLBACK_DISCLAIMER}, payload
+
+
 async def test_screen_review_from_missing_lists_names_them(monkeypatch) -> None:
     raw = _review_envelope(
         stale_screening=False,
@@ -764,6 +807,70 @@ async def test_lookup_with_screening_that_is_not_an_object_reads_it_as_empty(
         assert result["screening"] == {"status": None, "top_matches": [],
                                        "hit_count": 0}, screening
         assert result["entity"]["name"] == "Acme PLC", screening
+
+
+async def test_lookup_with_anchor_that_is_not_an_object_reads_it_as_empty(monkeypatch) -> None:
+    # A truthy data.entity.anchor that is not an object reads as an empty
+    # one: the requested value stands in, no anchor ids, and no raise.
+    for anchor_block in (["5493001KJTIIGC8Y1R12"], "5493001KJTIIGC8Y1R12"):
+        entity = {**_LOOKUP_RAW["data"]["entity"], "anchor": anchor_block}
+        raw = {**_LOOKUP_RAW, "data": {**_LOOKUP_RAW["data"], "entity": entity}}
+        fake = FakeClient(get_payload=raw)
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_lookup(anchor="lei", value="REQUESTED")
+
+        assert result["entity"]["value"] == "REQUESTED", anchor_block
+        assert result["entity"]["name"] == "Acme PLC", anchor_block
+        assert "lei" not in result["ids"], anchor_block
+        assert result["ids"]["id"] == "sugra-ent:lei:5493001KJTIIGC8Y1R12", anchor_block
+
+
+async def test_lookup_with_matches_that_are_not_a_list_reads_no_matches(monkeypatch) -> None:
+    for matches in (7, "ACME", {"matched_name": "ACME PLC", "score": 0.88}):
+        screening = {"status": "review", "matches": matches}
+        raw = {**_LOOKUP_RAW, "data": {**_LOOKUP_RAW["data"], "screening": screening}}
+        fake = FakeClient(get_payload=raw)
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_lookup(anchor="lei",
+                                                    value="5493001KJTIIGC8Y1R12")
+
+        assert result["screening"] == {"status": "review", "top_matches": [],
+                                       "hit_count": 0}, matches
+
+
+async def test_lookup_skips_a_match_that_is_not_an_object(monkeypatch) -> None:
+    # A match that is not an object is skipped: it neither shows nor counts.
+    screening = {"status": "review", "matches": [
+        "ACME", 7, None, ["x"],
+        {"matched_name": "ACME PLC", "score": 0.88, "list": "ofac_sdn"}]}
+    raw = {**_LOOKUP_RAW, "data": {**_LOOKUP_RAW["data"], "screening": screening}}
+    fake = FakeClient(get_payload=raw)
+    monkeypatch.setattr(entities, "get_client", lambda: fake)
+
+    result = await entities.sugra_entity_lookup(anchor="lei", value="5493001KJTIIGC8Y1R12")
+
+    assert result["screening"] == {
+        "status": "review",
+        "top_matches": [{"name": "ACME PLC", "score": 0.88, "list": "ofac_sdn"}],
+        "hit_count": 1,
+    }
+
+
+async def test_lookup_with_a_payload_that_is_not_an_object_reads_it_as_empty(
+    monkeypatch,
+) -> None:
+    for payload in (["data"], "data"):
+        fake = FakeClient(get_payload=payload)
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_lookup(anchor="lei", value="REQUESTED")
+
+        assert "error" not in result, payload
+        assert result["entity"]["value"] == "REQUESTED", payload
+        assert result["screening"]["hit_count"] == 0, payload
+        assert result["disclaimer"] == entities._FALLBACK_DISCLAIMER, payload
 
 
 async def test_lookup_compact_default_shape(monkeypatch) -> None:

@@ -120,6 +120,16 @@ def _object_or_empty(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _list_or_empty(value: Any) -> list[Any]:
+    """The value when it is a list, else an empty one.
+
+    A decoded JSON array is always a list, so only a list counts, as in
+    ``_review_reason``: a number, a string or an object sent where a list
+    belongs reads as no items, and never raises or yields keys or characters.
+    """
+    return value if isinstance(value, list) else []
+
+
 def _disclaimer_of(meta: dict[str, Any]) -> str:
     value = meta.get("disclaimer")
     return value if isinstance(value, str) and value else _FALLBACK_DISCLAIMER
@@ -200,7 +210,7 @@ def _review_reason(meta: Any) -> dict[str, Any] | None:
     return reason
 
 
-def _project_screen(payload: dict[str, Any], secondary: bool = False) -> dict[str, Any]:
+def _project_screen(payload: Any, secondary: bool = False) -> dict[str, Any]:
     """Compact projection for POST /entity/screen.
 
     {status, matches:[{name, score, list, type, name_score?, secondary_fields?}],
@@ -208,13 +218,15 @@ def _project_screen(payload: dict[str, Any], secondary: bool = False) -> dict[st
     ``_compact_match`` carries them. ``review_reason`` is added whenever
     ``_review_reason`` finds a trigger, whatever the status: a ``hit`` whose
     meta reports degraded coverage carries it too. No trigger means exactly
-    the three keys. A ``data``, ``meta`` or ``data.screening`` that is not an
-    object is read as an empty one.
+    the three keys. A payload, ``data``, ``meta`` or ``data.screening`` that
+    is not an object is read as an empty one, a ``matches`` that is not a list
+    as no matches, and a match that is not an object is skipped.
     """
+    payload = _object_or_empty(payload)
     data = _object_or_empty(payload.get("data"))
     meta = _object_or_empty(payload.get("meta"))
     screening = _object_or_empty(data.get("screening"))
-    matches = screening.get("matches") or []
+    matches = _list_or_empty(screening.get("matches"))
     out: dict[str, Any] = {
         "status": screening.get("status"),
         "matches": [
@@ -229,7 +241,7 @@ def _project_screen(payload: dict[str, Any], secondary: bool = False) -> dict[st
 
 
 def _project_lookup(
-    payload: dict[str, Any], anchor: str, value: str, include: set[str]
+    payload: Any, anchor: str, value: str, include: set[str]
 ) -> dict[str, Any]:
     """Compact-by-default projection for GET /entity/{anchor}/{value}.
 
@@ -237,16 +249,19 @@ def _project_lookup(
     disclaimer}. `include` opts into fuller per-slice detail (ownership,
     adverse_media) appended in full form. Always carries the disclaimer; any
     pep / adverse content keeps its non-comprehensive coverage note. A
-    ``data``, ``meta``, ``data.entity`` or ``data.screening`` that is not an
-    object is read as an empty one.
+    payload, ``data``, ``meta``, ``data.entity``, ``data.entity.anchor`` or
+    ``data.screening`` that is not an object is read as an empty one, a
+    ``matches`` that is not a list as no matches, and a match that is not an
+    object is skipped (it neither shows nor counts in ``hit_count``).
     """
+    payload = _object_or_empty(payload)
     data = _object_or_empty(payload.get("data"))
     meta = _object_or_empty(payload.get("meta"))
     entity = _object_or_empty(data.get("entity"))
     screening = _object_or_empty(data.get("screening"))
-    matches = [m for m in (screening.get("matches") or []) if isinstance(m, dict)]
+    matches = [m for m in _list_or_empty(screening.get("matches")) if isinstance(m, dict)]
 
-    anchor_block = entity.get("anchor") or {}
+    anchor_block = _object_or_empty(entity.get("anchor"))
     out: dict[str, Any] = {
         "entity": {
             "name": entity.get("name"),
