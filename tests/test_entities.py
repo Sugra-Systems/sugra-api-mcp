@@ -943,6 +943,43 @@ async def test_lookup_with_no_screening_on_a_partial_answer_reads_as_partial(
         assert result["disclaimer"] == _LOOKUP_RAW["meta"]["disclaimer"], data
 
 
+async def test_lookup_partial_answer_without_screening_projects_ids_and_requested_slices(
+    monkeypatch,
+) -> None:
+    # The partial no-name answer is read in full: only screening is empty.
+    # With ownership and adverse_media requested, the ids, the entity, the
+    # disclaimer and both slices come out exactly as on a full answer.
+    include = ["ownership", "adverse_media"]
+    fake = FakeClient(get_payload=_LOOKUP_RAW)
+    monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+    full = await entities.sugra_entity_lookup(
+        anchor="lei", value="5493001KJTIIGC8Y1R12", include=include)
+    assert full["ownership"] == _LOOKUP_RAW["data"]["ownership"]
+    assert full["adverse_media"] == _LOOKUP_RAW["data"]["adverse_media"]
+    assert full["ids"] == {"id": "sugra-ent:lei:5493001KJTIIGC8Y1R12",
+                           "lei": "5493001KJTIIGC8Y1R12"}
+
+    for data in (_LOOKUP_DATA_WITHOUT_SCREENING,
+                 {**_LOOKUP_RAW["data"], "screening": None}):
+        raw = {"data": data, "meta": {**_LOOKUP_RAW["meta"], "partial": True}}
+        fake = FakeClient(get_payload=raw)
+        monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
+
+        result = await entities.sugra_entity_lookup(
+            anchor="lei", value="5493001KJTIIGC8Y1R12", include=include)
+
+        assert result["partial"] is True, data
+        assert result["screening"] == {"status": None, "top_matches": [],
+                                       "hit_count": 0}, data
+        assert result["entity"] == full["entity"], data
+        assert result["ids"] == full["ids"], data
+        assert result["disclaimer"] == _LOOKUP_RAW["meta"]["disclaimer"], data
+        assert result["ownership"] == full["ownership"], data
+        assert result["adverse_media"] == full["adverse_media"], data
+        assert set(result) == {"entity", "screening", "ids", "disclaimer",
+                               "ownership", "adverse_media", "partial"}, data
+
+
 async def test_lookup_with_no_screening_and_no_partial_mark_is_an_error(
     monkeypatch,
 ) -> None:
