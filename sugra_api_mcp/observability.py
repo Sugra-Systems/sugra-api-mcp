@@ -370,6 +370,9 @@ _KNOWN_ERROR_CODES: frozenset[str] = frozenset({
     # _clean_error fallback for a client dict that carries no error value.
     "invalid_anchor",
     "request_failed",
+    # ... and a 2xx answer whose screening fields have the wrong type
+    # (entities._malformed), returned instead of an answer with no verdict.
+    "upstream_response_malformed",
     # stdio without SUGRA_API_KEY (server.py _KeylessClient): every network
     # tool returns this instead of dialling out.
     "missing_api_key",

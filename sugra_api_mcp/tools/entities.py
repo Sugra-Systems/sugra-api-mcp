@@ -111,6 +111,75 @@ def _clean_error(payload: dict[str, Any]) -> dict[str, Any]:
     return _bounded_error(result)
 
 
+def _object_or_empty(value: Any) -> dict[str, Any]:
+    """The value when it is an object, else an empty one.
+
+    Only for the envelope fields that carry no verdict (``meta``,
+    ``data.entity``, ``data.entity.anchor``): a list, a string or a number
+    there reads as absent and never raises.
+    """
+    return value if isinstance(value, dict) else {}
+
+
+_MALFORMED = "upstream_response_malformed"
+_MALFORMED_RETRY_HINT = (
+    "Retry once. If the answer is still malformed, report that the result "
+    "could not be read; do not treat it as clear."
+)
+
+
+def _malformed(path: str, expected: str) -> dict[str, Any]:
+    """The error result for an API answer whose ``path`` cannot be read.
+
+    The same shape as this module's other error results ({error, detail}
+    plus the ``retry_hint`` that ``_clean_error`` forwards), so an agent
+    branches on ``result.get("error")`` as it does for any other failure. A
+    broken verdict is never projected as an empty answer: an empty screen
+    reads as clear.
+    """
+    return {
+        "error": _MALFORMED,
+        "detail": f"{path}: expected {expected}",
+        "retry_hint": _MALFORMED_RETRY_HINT,
+    }
+
+
+def _screening_parts(
+    payload: Any,
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]] | dict[str, Any]:
+    """``(data, screening, matches)`` of an answer, or a malformed error.
+
+    These fields carry the screening verdict, so a value of the wrong type is
+    an error result, never an empty read: the answer that is not an object,
+    a ``data`` or ``data.screening`` that is not an object, a ``matches``
+    that is not a list, or a match in it that is not an object. Only a list
+    counts as a list, as in ``_review_reason``. A field that is absent or
+    null reads as empty, as it always did (an optional field the API leaves
+    unset is sent as null).
+    """
+    if not isinstance(payload, dict):
+        return _malformed("response", "an object")
+    data = payload.get("data")
+    if data is None:
+        data = {}
+    elif not isinstance(data, dict):
+        return _malformed("data", "an object")
+    screening = data.get("screening")
+    if screening is None:
+        screening = {}
+    elif not isinstance(screening, dict):
+        return _malformed("data.screening", "an object")
+    matches = screening.get("matches")
+    if matches is None:
+        matches = []
+    elif not isinstance(matches, list):
+        return _malformed("data.screening.matches", "a list")
+    for index, match in enumerate(matches):
+        if not isinstance(match, dict):
+            return _malformed(f"data.screening.matches[{index}]", "an object")
+    return data, screening, matches
+
+
 def _disclaimer_of(meta: dict[str, Any]) -> str:
     value = meta.get("disclaimer")
     return value if isinstance(value, str) and value else _FALLBACK_DISCLAIMER
@@ -191,7 +260,7 @@ def _review_reason(meta: Any) -> dict[str, Any] | None:
     return reason
 
 
-def _project_screen(payload: dict[str, Any], secondary: bool = False) -> dict[str, Any]:
+def _project_screen(payload: Any, secondary: bool = False) -> dict[str, Any]:
     """Compact projection for POST /entity/screen.
 
     {status, matches:[{name, score, list, type, name_score?, secondary_fields?}],
@@ -199,19 +268,27 @@ def _project_screen(payload: dict[str, Any], secondary: bool = False) -> dict[st
     ``_compact_match`` carries them. ``review_reason`` is added whenever
     ``_review_reason`` finds a trigger, whatever the status: a ``hit`` whose
     meta reports degraded coverage carries it too. No trigger means exactly
-    the three keys. A ``meta`` that is not an object is read as an empty one.
+    the three keys.
+
+    The result always carries a verdict. An answer whose screening fields
+    ``_screening_parts`` cannot read, or whose ``data.screening.status`` is
+    absent or not a string, is the ``upstream_response_malformed`` error
+    result instead (``_malformed``), never an answer without a verdict or
+    with matches dropped. A string status passes through as the API sent it.
+    A ``meta`` that is not an object carries no verdict and is read as an
+    empty one.
     """
-    data = payload.get("data") or {}
-    meta = payload.get("meta")
-    if not isinstance(meta, dict):
-        meta = {}
-    screening = data.get("screening") or {}
-    matches = screening.get("matches") or []
+    parts = _screening_parts(payload)
+    if isinstance(parts, dict):
+        return parts
+    _data, screening, matches = parts
+    status = screening.get("status")
+    if not isinstance(status, str):
+        return _malformed("data.screening.status", "a string")
+    meta = _object_or_empty(payload.get("meta"))
     out: dict[str, Any] = {
-        "status": screening.get("status"),
-        "matches": [
-            _compact_match(m, secondary) for m in matches if isinstance(m, dict)
-        ],
+        "status": status,
+        "matches": [_compact_match(m, secondary) for m in matches],
         "disclaimer": _disclaimer_of(meta),
     }
     reason = _review_reason(meta)
@@ -221,25 +298,31 @@ def _project_screen(payload: dict[str, Any], secondary: bool = False) -> dict[st
 
 
 def _project_lookup(
-    payload: dict[str, Any], anchor: str, value: str, include: set[str]
+    payload: Any, anchor: str, value: str, include: set[str]
 ) -> dict[str, Any]:
     """Compact-by-default projection for GET /entity/{anchor}/{value}.
 
     Default core: {entity, screening (status + top matches + hit_count), ids,
     disclaimer}. `include` opts into fuller per-slice detail (ownership,
     adverse_media) appended in full form. Always carries the disclaimer; any
-    pep / adverse content keeps its non-comprehensive coverage note. A
-    ``meta`` that is not an object is read as an empty one.
-    """
-    data = payload.get("data") or {}
-    meta = payload.get("meta")
-    if not isinstance(meta, dict):
-        meta = {}
-    entity = data.get("entity") or {}
-    screening = data.get("screening") or {}
-    matches = [m for m in (screening.get("matches") or []) if isinstance(m, dict)]
+    pep / adverse content keeps its non-comprehensive coverage note.
 
-    anchor_block = entity.get("anchor") or {}
+    The screening block is a verdict too: an answer whose screening fields
+    ``_screening_parts`` cannot read (the answer, ``data``,
+    ``data.screening``, ``matches`` or one match of the wrong type) is the
+    ``upstream_response_malformed`` error result (``_malformed``), never an
+    empty screening block or a ``hit_count`` with matches dropped. A
+    ``meta``, ``data.entity`` or ``data.entity.anchor`` that is not an object
+    carries no verdict and is read as an empty one.
+    """
+    parts = _screening_parts(payload)
+    if isinstance(parts, dict):
+        return parts
+    data, screening, matches = parts
+    meta = _object_or_empty(payload.get("meta"))
+    entity = _object_or_empty(data.get("entity"))
+
+    anchor_block = _object_or_empty(entity.get("anchor"))
     out: dict[str, Any] = {
         "entity": {
             "name": entity.get("name"),
@@ -367,9 +450,11 @@ async def sugra_entity_screen(
 
     Output is COMPACT to protect the agent context budget:
     `{status, matches:[{name, score, list, type, name_score?, secondary_fields?}], disclaimer}`.
-    The verdict `status` is one of `clear`, `review`, or `hit`. An answer can
-    also carry `review_reason`, with `stale_screening`, `list_freshness_stale`,
-    `coverage_degraded` and `lists_missing`. A match carries
+    The verdict `status` is one of `clear`, `review`, or `hit`. An answer with
+    any `status` can also carry `review_reason`, which holds whichever of
+    `stale_screening`, `list_freshness_stale`, `coverage_degraded` and
+    `lists_missing` the API sent. `list_freshness_stale` names the lists
+    marked stale, not the cause of the verdict. A match carries
     `name_score` and `secondary_fields` only when the call sends `dob`,
     `country` or `nationality` and the API returns them. `name_score` is the
     match score from the name alone, before the API re-scores the match with
