@@ -114,20 +114,70 @@ def _clean_error(payload: dict[str, Any]) -> dict[str, Any]:
 def _object_or_empty(value: Any) -> dict[str, Any]:
     """The value when it is an object, else an empty one.
 
-    The projections read every envelope field through this, so a field the
-    API sent as a list, a string or a number reads as absent and never raises.
+    Only for the envelope fields that carry no verdict (``meta``,
+    ``data.entity``, ``data.entity.anchor``): a list, a string or a number
+    there reads as absent and never raises.
     """
     return value if isinstance(value, dict) else {}
 
 
-def _list_or_empty(value: Any) -> list[Any]:
-    """The value when it is a list, else an empty one.
+_MALFORMED = "upstream_response_malformed"
+_MALFORMED_RETRY_HINT = (
+    "Retry once. If the answer is still malformed, report that the result "
+    "could not be read; do not treat it as clear."
+)
 
-    A decoded JSON array is always a list, so only a list counts, as in
-    ``_review_reason``: a number, a string or an object sent where a list
-    belongs reads as no items, and never raises or yields keys or characters.
+
+def _malformed(path: str, expected: str) -> dict[str, Any]:
+    """The error result for an API answer whose ``path`` cannot be read.
+
+    The same shape as this module's other error results ({error, detail}
+    plus the ``retry_hint`` that ``_clean_error`` forwards), so an agent
+    branches on ``result.get("error")`` as it does for any other failure. A
+    broken verdict is never projected as an empty answer: an empty screen
+    reads as clear.
     """
-    return value if isinstance(value, list) else []
+    return {
+        "error": _MALFORMED,
+        "detail": f"{path}: expected {expected}",
+        "retry_hint": _MALFORMED_RETRY_HINT,
+    }
+
+
+def _screening_parts(
+    payload: Any,
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]] | dict[str, Any]:
+    """``(data, screening, matches)`` of an answer, or a malformed error.
+
+    These fields carry the screening verdict, so a value of the wrong type is
+    an error result, never an empty read: the answer that is not an object,
+    a ``data`` or ``data.screening`` that is not an object, a ``matches``
+    that is not a list, or a match in it that is not an object. Only a list
+    counts as a list, as in ``_review_reason``. A field that is absent or
+    null reads as empty, as it always did (an optional field the API leaves
+    unset is sent as null).
+    """
+    if not isinstance(payload, dict):
+        return _malformed("response", "an object")
+    data = payload.get("data")
+    if data is None:
+        data = {}
+    elif not isinstance(data, dict):
+        return _malformed("data", "an object")
+    screening = data.get("screening")
+    if screening is None:
+        screening = {}
+    elif not isinstance(screening, dict):
+        return _malformed("data.screening", "an object")
+    matches = screening.get("matches")
+    if matches is None:
+        matches = []
+    elif not isinstance(matches, list):
+        return _malformed("data.screening.matches", "a list")
+    for index, match in enumerate(matches):
+        if not isinstance(match, dict):
+            return _malformed(f"data.screening.matches[{index}]", "an object")
+    return data, screening, matches
 
 
 def _disclaimer_of(meta: dict[str, Any]) -> str:
@@ -218,20 +268,27 @@ def _project_screen(payload: Any, secondary: bool = False) -> dict[str, Any]:
     ``_compact_match`` carries them. ``review_reason`` is added whenever
     ``_review_reason`` finds a trigger, whatever the status: a ``hit`` whose
     meta reports degraded coverage carries it too. No trigger means exactly
-    the three keys. A payload, ``data``, ``meta`` or ``data.screening`` that
-    is not an object is read as an empty one, a ``matches`` that is not a list
-    as no matches, and a match that is not an object is skipped.
+    the three keys.
+
+    The result always carries a verdict. An answer whose screening fields
+    ``_screening_parts`` cannot read, or whose ``data.screening.status`` is
+    absent or not a string, is the ``upstream_response_malformed`` error
+    result instead (``_malformed``), never an answer without a verdict or
+    with matches dropped. A string status passes through as the API sent it.
+    A ``meta`` that is not an object carries no verdict and is read as an
+    empty one.
     """
-    payload = _object_or_empty(payload)
-    data = _object_or_empty(payload.get("data"))
+    parts = _screening_parts(payload)
+    if isinstance(parts, dict):
+        return parts
+    _data, screening, matches = parts
+    status = screening.get("status")
+    if not isinstance(status, str):
+        return _malformed("data.screening.status", "a string")
     meta = _object_or_empty(payload.get("meta"))
-    screening = _object_or_empty(data.get("screening"))
-    matches = _list_or_empty(screening.get("matches"))
     out: dict[str, Any] = {
-        "status": screening.get("status"),
-        "matches": [
-            _compact_match(m, secondary) for m in matches if isinstance(m, dict)
-        ],
+        "status": status,
+        "matches": [_compact_match(m, secondary) for m in matches],
         "disclaimer": _disclaimer_of(meta),
     }
     reason = _review_reason(meta)
@@ -248,18 +305,22 @@ def _project_lookup(
     Default core: {entity, screening (status + top matches + hit_count), ids,
     disclaimer}. `include` opts into fuller per-slice detail (ownership,
     adverse_media) appended in full form. Always carries the disclaimer; any
-    pep / adverse content keeps its non-comprehensive coverage note. A
-    payload, ``data``, ``meta``, ``data.entity``, ``data.entity.anchor`` or
-    ``data.screening`` that is not an object is read as an empty one, a
-    ``matches`` that is not a list as no matches, and a match that is not an
-    object is skipped (it neither shows nor counts in ``hit_count``).
+    pep / adverse content keeps its non-comprehensive coverage note.
+
+    The screening block is a verdict too: an answer whose screening fields
+    ``_screening_parts`` cannot read (the answer, ``data``,
+    ``data.screening``, ``matches`` or one match of the wrong type) is the
+    ``upstream_response_malformed`` error result (``_malformed``), never an
+    empty screening block or a ``hit_count`` with matches dropped. A
+    ``meta``, ``data.entity`` or ``data.entity.anchor`` that is not an object
+    carries no verdict and is read as an empty one.
     """
-    payload = _object_or_empty(payload)
-    data = _object_or_empty(payload.get("data"))
+    parts = _screening_parts(payload)
+    if isinstance(parts, dict):
+        return parts
+    data, screening, matches = parts
     meta = _object_or_empty(payload.get("meta"))
     entity = _object_or_empty(data.get("entity"))
-    screening = _object_or_empty(data.get("screening"))
-    matches = [m for m in _list_or_empty(screening.get("matches")) if isinstance(m, dict)]
 
     anchor_block = _object_or_empty(entity.get("anchor"))
     out: dict[str, Any] = {
