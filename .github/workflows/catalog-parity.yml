@@ -76,6 +76,11 @@ jobs:
     # the catalog identity trusts, and that identity can read the catalog token
     # and nothing else.
     environment: catalog
+    # Two drift runs never overlap: each would read the held issues and the
+    # resync PR the other is writing.
+    concurrency:
+      group: catalog-resync
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
