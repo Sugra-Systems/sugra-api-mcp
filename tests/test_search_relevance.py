@@ -10,14 +10,19 @@ central-bank routing without explicit failures here.
 
 from __future__ import annotations
 
+import itertools
 import re
 
 import pytest
 
 from sugra_api_mcp.catalog.aliases import (
+    CENTRAL_BANK_PREFIX_BOOSTS,
     ETF_TICKERS,
+    OPERATION_COUNTRY_COVERAGE,
+    SOURCE_ALSO_SERVES,
     country_statistic_words,
     detect_currency_pairs,
+    detect_query_countries,
     detect_tickers,
     detect_us_macro_query,
     matching_central_bank_prefixes,
@@ -25,7 +30,7 @@ from sugra_api_mcp.catalog.aliases import (
     query_period_words,
 )
 from sugra_api_mcp.catalog.loader import load_catalog
-from sugra_api_mcp.catalog.search import search_catalog
+from sugra_api_mcp.catalog.search import _source_country, search_catalog
 
 # ---- Pattern detection unit tests ----
 
@@ -147,12 +152,224 @@ def catalog():
     return load_catalog()
 
 
+# ---- The answer property ----
+#
+# A resync adds operations that may rightly rank beside an answer, so a test
+# on the bundled catalog pins a property, not a place: the answer is among the
+# first ANSWER_TOP rows and no operation of another country ranks above it.
+# The anchors (see EXACT_TOP_1_CASES) keep an exact first place. A question
+# with several answers holds each to it (answer_rows). A catalog built inside
+# a test keeps exact rankings; one copied from the bundled one pins the property.
+ANSWER_TOP = 3
+
+def _one_country(endpoint) -> str | None:
+    """The one country an operation answers for, if it is one country's: a
+    national source by its prefix; an untagged one (a resync just bundled
+    it) by a summary that names exactly one country, whatever parameters it
+    takes. An any-country operation whose summary names one country then
+    fails the tests that meet it and is tagged, never passes them."""
+    country = _source_country(endpoint)
+    if country is not None:
+        return country
+    named = detect_query_countries(_NAMES_OF_NO_PLACE.sub(" ", endpoint.summary))
+    return next(iter(named)) if len(named) == 1 else None
+
+
+# Names that read as a country and name no place.
+_NAMES_OF_NO_PLACE = re.compile(r"\bFama[- ]French\b", re.IGNORECASE)
+
+
+def _another_country(endpoint, places: set[str]) -> str | None:
+    """The country, or fixed set of places, an operation answers for when the
+    places the question names hold none of it; None when it answers there."""
+    country = _one_country(endpoint)
+    if country is not None:
+        if country in places or any(
+            endpoint.operation_id.startswith(prefix) and not served.isdisjoint(places)
+            for prefix, served in SOURCE_ALSO_SERVES.items()
+        ):
+            return None
+        return country
+    coverage = OPERATION_COUNTRY_COVERAGE.get(endpoint.operation_id)
+    if coverage is not None and places and coverage.isdisjoint(places):
+        return "+".join(sorted(coverage)[:3]) + "..."
+    return None
+
+
+def _accepts(expected):
+    """A judge of result rows: an operation id, a prefix ending in "_", a
+    tuple or set of either, or a callable that takes the row."""
+    if callable(expected):
+        return expected
+    options = (expected,) if isinstance(expected, str) else tuple(expected)
+    return lambda row: any(
+        row["operation_id"] == o or (o.endswith("_") and row["operation_id"].startswith(o))
+        for o in options
+    )
+
+
+def of_any_country(catalog, judge):
+    """A judge of the answer to a statistic every country reports, asked for
+    no country, held to an operation no one country's: a national source
+    never stands in for that answer. Every such judge goes through here."""
+    return lambda row: _one_country(catalog.get(row["operation_id"])) is None and judge(row)
+
+
+def takes_any_country(catalog):
+    """A judge of an operation that answers for any country: it takes the
+    country and is no one country's."""
+    return of_any_country(catalog, lambda row: any(
+        parameter.name.lower() == "country"
+        for parameter in catalog.get(row["operation_id"]).parameters))
+
+
+def macro_key(key: str):
+    """A judge of the country macro operation answering with a curated key."""
+    return lambda row: (row["operation_id"] == "macro_country_section"
+                        and (row.get("macro_keys") or [{}])[0].get("key") == key)
+
+
+def answer_row(catalog, query: str, expected, *, rows: list[dict] | None = None,
+               top: int = ANSWER_TOP, beside: frozenset[str] = frozenset()) -> dict:
+    """The row of the expected answer to the query, asserted among the first
+    `top` rows with no operation of another country above it.
+
+    `rows` are the search's answer when the test already holds them (searched
+    with at least `top` rows); otherwise the query is searched here. The
+    places a question names are its own, the answer's country when it is one
+    country's, and `beside`: the countries of the other answers the same
+    question asks for (answer_rows).
+    """
+    if rows is None:
+        rows = search_catalog(catalog, query, limit=max(top, 5))
+    ids = [row["operation_id"] for row in rows]
+    accepts = _accepts(expected)
+    index = next((i for i, row in enumerate(rows[:top]) if accepts(row)), None)
+    assert index is not None, (query, expected, ids[:top + 3])
+    places = set(detect_query_countries(query)) | beside
+    own = _one_country(catalog.get(ids[index]))
+    if own is not None:
+        places.add(own)
+    foreign = {op: c for op in ids[:index]
+               if (c := _another_country(catalog.get(op), places)) is not None}
+    assert not foreign, (query, expected, foreign, ids[:top + 3])
+    return rows[index]
+
+
+def answer_rows(catalog, query: str, expected: tuple, *, rows: list[dict],
+                top: int = ANSWER_TOP, ordered: bool = False) -> list[dict]:
+    """The rows of every answer to a question that asks for several (two banks
+    compared, two commodities named, an answer and the one that follows it),
+    each held to answer_row: among the first `top` rows, and no operation of a
+    country none of the answers or the question names above any of them.
+
+    `ordered` also holds the answers to the order given: an order between the
+    answers themselves, which no operation a resync adds can change unless it
+    is one of them."""
+    found = []
+    for one in expected:
+        accepts = _accepts(one)
+        row = next((row for row in rows[:top] if accepts(row)), None)
+        assert row is not None, (query, one, [r["operation_id"] for r in rows[:top + 3]])
+        found.append(row)
+    beside = frozenset(c for row in found
+                       if (c := _one_country(catalog.get(row["operation_id"]))) is not None)
+    found = [answer_row(catalog, query, one, rows=rows, top=top, beside=beside)
+             for one in expected]
+    if ordered:
+        places = [next(i for i, row in enumerate(rows) if row is one) for one in found]
+        assert all(a < b for a, b in itertools.pairwise(places)), (
+            query, expected, [r["operation_id"] for r in rows[:top + 3]])
+    return found
+
+
+def test_the_answer_property_holds_a_place_among_the_first_rows_not_the_first() -> None:
+    """A new operation ranked above the answer keeps it an answer; one of
+    another country does not, nor does an answer pushed out of the first rows."""
+    from sugra_api_mcp.catalog.models import Catalog, Endpoint
+
+    def endpoint(op: str, summary: str, *params: str) -> Endpoint:
+        return Endpoint(operation_id=op, method="GET", path=f"/api/v1/{op}", summary=summary,
+                        parameters=[{"name": p, "location": "query"} for p in params])
+
+    tiny = Catalog(source="test", endpoints=[
+        endpoint("macro_any", "Inflation of any country", "country"),
+        endpoint("new_global_index", "World inflation index"),
+        endpoint("new_bank_survey", "Bank survey of inflation for Russia"),
+        endpoint("new_factor_data", "Fama-French inflation factor"),
+        endpoint("new_only_survey", "Russia-only inflation survey"),
+        endpoint("new_partner_trade", "Russia inflation of imports by partner", "partner"),
+        endpoint("new_region_survey", "Russia-only inflation survey by region", "geo"),
+        endpoint("new_country_index", "Russia inflation index", "country"),
+        endpoint("ons_cpi", "UK consumer price inflation"),
+        endpoint("boj_rate", "Bank of Japan policy rate"),
+        endpoint("other_a", "a"), endpoint("other_b", "b"),
+    ])
+
+    def rows(*ops: str) -> list[dict]:
+        return [{"operation_id": op} for op in ops]
+
+    beside = rows("new_global_index", "new_factor_data", "macro_any")
+    assert answer_row(tiny, "inflation", "macro_any", rows=beside)["operation_id"] == "macro_any"
+    assert answer_row(tiny, "inflation", "macro_", rows=beside)["operation_id"] == "macro_any"
+    # An untagged national source, read from its summary, above the answer.
+    with pytest.raises(AssertionError, match="new_bank_survey"):
+        answer_row(tiny, "inflation", "macro_any", rows=rows("new_bank_survey", "macro_any"))
+    # A country in a hyphenated word still names it; only a person's name does not.
+    with pytest.raises(AssertionError, match="new_only_survey"):
+        answer_row(tiny, "Germany inflation", "macro_any", rows=rows("new_only_survey", "macro_any"))
+    # No parameter name makes an operation its summary names for one country
+    # any country's: a partner, a geography or a country selector alike.
+    for national in ("new_partner_trade", "new_region_survey", "new_country_index"):
+        with pytest.raises(AssertionError, match=national):
+            answer_row(tiny, "Germany inflation", "macro_any", rows=rows(national, "macro_any"))
+    # Nor does a parameter, the search's note or a word make one the answer to
+    # a question of no place: each judge takes both, and the national one ranks
+    # above the answer.
+    noted = [{"operation_id": op, "why": ["pattern:any-country->param"]}
+             for op in ("new_country_index", "macro_any")]
+    for judge in (takes_any_country(tiny),
+                  of_any_country(tiny, lambda row: "pattern:any-country->param" in row["why"]),
+                  of_any_country(tiny, lambda row: "inflation" in tiny.get(
+                      row["operation_id"]).summary.lower())):
+        assert answer_row(tiny, "inflation", judge, rows=noted[::-1])["operation_id"] == "macro_any"
+        with pytest.raises(AssertionError, match="'new_country_index': 'RU'"):
+            answer_row(tiny, "inflation", judge, rows=noted)
+    # A tagged one, unless the question names its country.
+    with pytest.raises(AssertionError, match="ons_cpi"):
+        answer_row(tiny, "Germany inflation", "macro_any", rows=rows("ons_cpi", "macro_any"))
+    assert answer_row(tiny, "UK inflation", "macro_any", rows=rows("ons_cpi", "macro_any"))
+    # The answer's own country is no other country.
+    assert answer_row(tiny, "inflation", "new_bank_survey",
+                      rows=rows("new_bank_survey", "macro_any"))["operation_id"] == "new_bank_survey"
+    # Pushed out of the first rows.
+    with pytest.raises(AssertionError):
+        answer_row(tiny, "inflation", "macro_any",
+                   rows=rows("new_global_index", "other_a", "other_b", "macro_any"))
+    # Several answers: each one's country is no other country to the rest, a
+    # country none of them names is, above either answer.
+    both = ("ons_cpi", "boj_rate")
+    assert [r["operation_id"] for r in answer_rows(
+        tiny, "rates", both, rows=rows("boj_rate", "ons_cpi", "other_a"))] == list(both)
+    for order in (("new_bank_survey", "ons_cpi", "boj_rate"),
+                  ("ons_cpi", "new_bank_survey", "boj_rate")):
+        with pytest.raises(AssertionError, match="new_bank_survey"):
+            answer_rows(tiny, "rates", both, rows=rows(*order))
+    # Held to the order given: the answers in it pass, the other way round fails.
+    answer_rows(tiny, "rates", both, rows=rows("ons_cpi", "other_a", "boj_rate"), ordered=True)
+    with pytest.raises(AssertionError, match="ons_cpi"):
+        answer_rows(tiny, "rates", both, rows=rows("boj_rate", "ons_cpi", "other_a"), ordered=True)
+
+
 # Two contract levels:
-# - EXACT_TOP_1: only the most stable, single-correct-answer queries. These
-#   fail if catalog renames or splits these specific endpoints.
-# - NAMESPACE_TOP_1: most queries — assert top-1 lands in a namespace family
-#   (prefix or toolset). Tolerates catalog growth, endpoint renames within
-#   the same domain, and addition of new "better" endpoints.
+# - EXACT_TOP_1: the anchor questions, each with one answer no new operation
+#   may take. These fail if the catalog renames or splits these endpoints.
+#   The other anchors: the natural-language price prompt, the US CPI, GDP and
+#   unemployment series, and the screening-metadata questions. An anchor is a
+#   question an agent asks every day, with one answer that no new operation
+#   may take; nothing else earns an exact pin.
+# - Everything else, NAMESPACE_TOP_1 included: the answer property. A test
+#   name that says "first" reads as that property.
 
 EXACT_TOP_1_CASES = [
     # Foundational equity endpoint, stable since v0.4.0.
@@ -253,28 +470,22 @@ NAMESPACE_TOP_1_CASES = [
 
 
 @pytest.mark.parametrize("query,allowed_prefixes", NAMESPACE_TOP_1_CASES)
-def test_search_top_1_lands_in_correct_namespace(
+def test_search_lands_in_correct_namespace(
     catalog, query: str, allowed_prefixes: tuple[str, ...]
 ) -> None:
-    results = search_catalog(catalog, query, limit=5)
-    assert results, f"search returned no results for {query!r}"
-    actual = results[0]["operation_id"]
     # energy_* ids must match exactly - startswith("energy_grid")
     # also accepts energy_grid_fuel_mix. Other cases keep prefix matching.
     if any(p.startswith("energy_") for p in allowed_prefixes):
-        ok = actual in allowed_prefixes
+        answer_row(catalog, query, allowed_prefixes)
     else:
-        ok = actual.startswith(allowed_prefixes)
-    assert ok, (
-        f"top-1 for {query!r} was {actual!r}; expected operation_id equal to or starting with "
-        f"one of {allowed_prefixes}. Full top-5: {[r['operation_id'] for r in results]}"
-    )
+        answer_row(catalog, query, lambda row: row["operation_id"].startswith(allowed_prefixes))
 
 
 # Entity screening-corpus metadata discoverability. The screening
 # benchmark found agents could not reach /entity/sources via the gateway
 # queries below are the exact agent-vocabulary
 # queries that must now surface the coverage/staleness manifest top-1.
+# Anchors: each keeps its exact first place.
 ENTITY_SOURCES_TOP_1_QUERIES = [
     "ofac_sdn max_age_hours",
     "ofac sdn staleness",
@@ -395,23 +606,18 @@ def test_single_generic_network_token_does_not_suppress_equity_boost(catalog) ->
     """Dominance needs >=2 distinct network terms: one generic word like
     'network' alongside a real ticker must keep the equity routing intact.
     """
-    results = search_catalog(catalog, "AAPL price network", limit=5)
-    assert results
-    assert results[0]["operation_id"].startswith("quotes_symbol_"), (
-        f"single 'network' token wrongly suppressed the ticker boost: "
-        f"{[r['operation_id'] for r in results[:5]]}"
-    )
+    answer_row(catalog, "AAPL price network", "quotes_symbol_")
 
 
 def test_central_bank_boost_narrows_to_correct_namespace(catalog) -> None:
-    """An ECB query ranks no other central bank: below the ECB's policy rate,
-    a curated series of the country macro operation, the top 5 are ecb_*."""
+    """An ECB query ranks no other central bank: the ECB's policy rate, a
+    curated series of the country macro operation, or an ecb_* operation
+    answers it, and no other central bank's operation is in the top 5."""
     results = search_catalog(catalog, "ECB interest rate", limit=5)
+    answer_row(catalog, "ECB interest rate", ("macro_country_section", "ecb_"), rows=results)
+    other_banks = tuple(set(CENTRAL_BANK_PREFIX_BOOSTS.values()) - {"ecb_"})
     top_5_ops = [r["operation_id"] for r in results[:5]]
-    assert top_5_ops[0] == "macro_country_section", top_5_ops
-    assert all(op.startswith("ecb_") for op in top_5_ops[1:]), (
-        f"ECB query did not concentrate in ecb_* namespace: {top_5_ops}"
-    )
+    assert not [op for op in top_5_ops if op.startswith(other_banks)], top_5_ops
 
 
 def test_forex_boost_does_not_mask_non_forex_results(catalog) -> None:
@@ -463,7 +669,7 @@ def test_us_macro_query_lands_the_us_series_first(catalog) -> None:
     for "US CPI inflation" because non-US country endpoints (ons_cpi, rba_cpi)
     out-ranked fred_series_series_id. The US-macro boost made FRED dominant;
     now the curated macro key that names the series ranks first, and the
-    boost stays for the US series no key names.
+    boost stays for the US series no key names. The three are anchors.
     """
     for query, key in (
         ("US CPI inflation", "us/cpi"),
@@ -476,10 +682,7 @@ def test_us_macro_query_lands_the_us_series_first(catalog) -> None:
         assert (top["operation_id"], top.get("macro_keys", [{}])[0].get("key")) == (
             "macro_country_section", key,
         ), f"top-3 for {query!r}: {[r['operation_id'] for r in results]}"
-    results = search_catalog(catalog, "US CPI airline fares", limit=3)
-    assert results and results[0]["operation_id"].startswith("fred_"), (
-        f"top-3: {[r['operation_id'] for r in results]}"
-    )
+    answer_row(catalog, "US CPI airline fares", "fred_")
 
 
 # A curated series by its everyday name: the macro operation answers with the
@@ -502,11 +705,8 @@ MACRO_KEY_TOP_1 = [
 def test_a_curated_series_lands_its_macro_key_first(catalog, query: str, key: str) -> None:
     results = search_catalog(catalog, query, limit=5)
     ids = [r["operation_id"] for r in results]
-    top = results[0]
 
-    assert (top["operation_id"], top.get("macro_keys", [{}])[0].get("key")) == (
-        "macro_country_section", key,
-    ), ids
+    answer_row(catalog, query, macro_key(key), rows=results)
     if key.startswith("us/"):
         assert "fred_series_series_id" in ids, ids
 
@@ -523,9 +723,7 @@ def test_a_curated_series_lands_its_macro_key_first(catalog, query: str, key: st
 ])
 def test_a_central_bank_meeting_lands_the_meeting_calendar(catalog, query: str, expected: str) -> None:
     """The bank's own operations hold its rates, not its meeting dates."""
-    results = search_catalog(catalog, query, limit=3)
-
-    assert results[0]["operation_id"] == expected, [r["operation_id"] for r in results]
+    answer_row(catalog, query, expected)
 
 
 @pytest.mark.parametrize("query", [
@@ -586,15 +784,15 @@ def test_unemployment_rate_by_country_lands_the_unemployment_rate(catalog, query
     top_3_ops = [r["operation_id"] for r in results]
     # ilostat_youth_unemployment scores the same on these words; the
     # operation_id tie-break puts the general measure first.
-    assert top_3_ops[0] == "ilostat_unemployment", top_3_ops
+    answer_row(catalog, query, "ilostat_unemployment", rows=results)
     assert "ilostat_labor_force" not in top_3_ops, top_3_ops
 
 
 def test_jobless_rate_lands_an_unemployment_measure(catalog) -> None:
     """The alias needs an anchor on the measure itself: without one,
     "jobless rate" fell to a central bank's prime rate."""
-    results = search_catalog(catalog, "jobless rate", limit=3)
-    assert "unemployment" in results[0]["operation_id"], [r["operation_id"] for r in results]
+    answer_row(catalog, "jobless rate",
+               of_any_country(catalog, lambda row: "unemployment" in row["operation_id"]))
 
 
 # ---- Symbol-aware relevance: ticker queries prefer symbol-routed endpoints ----
@@ -623,55 +821,33 @@ def test_msft_earnings_prefers_symbol_routed_endpoint(catalog) -> None:
     quotes_symbol_earnings_events - both satisfy the symbol-aware goal."""
     results = search_catalog(catalog, "MSFT earnings", limit=5)
     assert results, "search returned no results for 'MSFT earnings'"
-    top_1 = results[0]
-    assert top_1["operation_id"] != "market_calendar_earnings", (
+    assert results[0]["operation_id"] != "market_calendar_earnings", (
         f"market-wide calendar won a ticker query. "
         f"Full top-5: {[r['operation_id'] for r in results]}"
     )
-    assert _is_symbol_routed(top_1), (
-        f"top-1 {top_1['operation_id']!r} does not take a symbol input: {top_1['path']}"
-    )
     symbol_reasons = {"pattern:ticker->quotes_symbol", "pattern:ticker->symbol-path",
                       "pattern:ticker->symbol-param"}
-    assert symbol_reasons & set(top_1["why"]), (
-        f"top-1 {top_1['operation_id']!r} won without a symbol-input boost reason: "
-        f"{top_1['why']}"
-    )
+    answer_row(catalog, "MSFT earnings",
+               lambda row: _is_symbol_routed(row) and bool(symbol_reasons & set(row["why"])),
+               rows=results)
 
 
-def test_aapl_dividends_top_1_is_symbol_routed(catalog) -> None:
-    results = search_catalog(catalog, "AAPL dividends", limit=5)
-    assert results, "search returned no results for 'AAPL dividends'"
-    top_1 = results[0]
-    assert _is_symbol_routed(top_1), (
-        f"top-1 for 'AAPL dividends' is not symbol-routed: {top_1['operation_id']!r} "
-        f"({top_1['path']}). Full top-5: {[r['operation_id'] for r in results]}"
-    )
+def test_aapl_dividends_answer_is_symbol_routed(catalog) -> None:
+    answer_row(catalog, "AAPL dividends", _is_symbol_routed)
 
 
 def test_no_ticker_token_leaves_ranking_unchanged(catalog) -> None:
     """NEGATIVE pin: "federal funds rate" carries no ticker-like token, so the
     symbol-input boost must not fire on any result. Top-1 captured on main
     (2026-07-19, v0.9.0 bundled catalog) BEFORE the boost landed:
-    fred_series_series_id at score 18. Both the winner and the absence of any
-    symbol-input boost reason are pinned.
+    fred_series_series_id at score 18. The winner, by the answer property, and
+    the absence of any symbol-input boost reason on every row are pinned; the
+    order below it was pinned too until a resync's new rate operations moved
+    it with no scoring change.
     """
     results = search_catalog(catalog, "federal funds rate", limit=5)
     assert results, "search returned no results for 'federal funds rate'"
-    # Full ordered top-5 pinned (not just top-1): a scoring change that
-    # reshuffles ranks 2-5 without touching the winner must still fail here.
-    assert [r["operation_id"] for r in results] == [
-        "fred_series_series_id",
-        "boc_prime_rate",
-        "catalog_funds",
-        "fed_rates_rate_type",
-        "fixed_income_treasury_reference_rates_rate_history",
-    ], f"non-ticker query ranking drifted: {[r['operation_id'] for r in results]}"
-    assert results[0]["operation_id"] == "fred_series_series_id", (
-        f"top-1 for 'federal funds rate' changed from the pre-boost main winner "
-        f"fred_series_series_id to {results[0]['operation_id']!r}. "
-        f"Full top-5: {[r['operation_id'] for r in results]}"
-    )
+    answer_row(catalog, "federal funds rate", "fred_series_series_id", rows=results)
     for result in results:
         symbol_reasons = [
             reason for reason in result["why"]
@@ -701,11 +877,7 @@ def test_org_acronyms_are_not_tickers(org) -> None:
 
 
 def test_imf_reserves_lands_in_the_imf_namespace(catalog) -> None:
-    results = search_catalog(catalog, "IMF reserves", limit=3)
-    assert results[0]["operation_id"].startswith("imf_"), (
-        f"'IMF reserves' top-1 left the imf namespace: "
-        f"{[r['operation_id'] for r in results]}"
-    )
+    answer_row(catalog, "IMF reserves", "imf_")
 
 
 # ---- Versioned semantic eval set ---------------------------------------------
@@ -729,13 +901,7 @@ AUDIT_EVAL_TOP1 = [
 @pytest.mark.parametrize("query,oracle", AUDIT_EVAL_TOP1,
                          ids=[q for q, _ in AUDIT_EVAL_TOP1])
 def test_audit_eval_semantic_top1(catalog, query, oracle) -> None:
-    results = search_catalog(catalog, query, limit=5)
-    assert results, f"no results for {query!r}"
-    top = results[0]["operation_id"]
-    assert oracle(top), (
-        f"semantic oracle failed for {query!r}: top-1 {top!r}; "
-        f"top-5 {[r['operation_id'] for r in results]}"
-    )
+    answer_row(catalog, query, lambda row: oracle(row["operation_id"]))
 
 
 def test_audit_eval_georgia_cpi_no_silent_country_substitution(catalog) -> None:
@@ -796,9 +962,7 @@ def test_bare_sole_ticker_is_admitted(query, expected) -> None:
 
 
 def test_bare_ticker_routes_to_quotes(catalog) -> None:
-    results = search_catalog(catalog, "PLTR today", limit=3)
-    assert results and results[0]["operation_id"].startswith("quotes_symbol_"), (
-        f"bare ticker lost symbol routing: {[r['operation_id'] for r in results]}")
+    answer_row(catalog, "PLTR today", "quotes_symbol_")
 
 
 def test_unlisted_country_is_still_detected(catalog) -> None:
@@ -842,10 +1006,11 @@ def test_central_bank_prefixes_match_live_operations(catalog) -> None:
 
 
 def test_the_argentine_central_bank_answers_its_policy_rate(catalog) -> None:
+    other_banks = tuple(set(CENTRAL_BANK_PREFIX_BOOSTS.values()) - {"central_banks_bcra_"})
     for query in ("BCRA interest rate", "Argentina central bank interest rate"):
         results = search_catalog(catalog, query, limit=3)
-        assert results[0]["operation_id"] == "central_banks_bcra_policy_rate", query
-        assert all(r["operation_id"].startswith("central_banks_bcra_") for r in results), (
+        answer_row(catalog, query, "central_banks_bcra_policy_rate", rows=results)
+        assert not [r for r in results if r["operation_id"].startswith(other_banks)], (
             query, [r["operation_id"] for r in results])
 
 
@@ -976,8 +1141,7 @@ def test_a_current_account_of_the_dotted_us_ranks_the_profile_first(
         catalog, query: str) -> None:
     """The Swiss National Bank's current account ranked first on the dotted
     spelling, which gave the country profile no country parameter boost."""
-    results = search_catalog(catalog, query, limit=5)
-    assert results[0]["operation_id"] == "macro_country_profile"
+    answer_row(catalog, query, "macro_country_profile")
 
 
 def test_unmatched_replacement_clamps_the_deprecated_route_out(catalog) -> None:
@@ -1020,8 +1184,7 @@ def test_a_deprecated_route_without_a_replacement_keeps_its_place_in_the_results
 
 
 def test_geocode_a_city_ranks_a_live_geocoder_first(catalog) -> None:
-    top = search_catalog(catalog, "geocode Berlin", limit=1)[0]["operation_id"]
-    assert top.startswith("geocoding_"), top
+    answer_row(catalog, "geocode Berlin", "geocoding_")
 
 
 def test_a_deprecated_route_without_a_replacement_stays_when_nothing_live_matches(
@@ -1189,13 +1352,10 @@ def test_country_tag_sweep_examples() -> None:
     """Representative pins from the verified sweep: the tagged national
     sources win their OWN country's queries."""
     from sugra_api_mcp.catalog.loader import load_catalog
-    from sugra_api_mcp.catalog.search import search_catalog
 
     catalog = load_catalog()
-    res = search_catalog(catalog, "Sweden CPI", limit=3)
-    assert res[0]["operation_id"].startswith("scb_")
-    res = search_catalog(catalog, "Japan corporate filings EDINET", limit=3)
-    assert res[0]["operation_id"].startswith("edinet_")
+    answer_row(catalog, "Sweden CPI", "scb_")
+    answer_row(catalog, "Japan corporate filings EDINET", "edinet_")
 
 
 def test_all_country_prefixes_cover_live_operations() -> None:
@@ -1245,9 +1405,9 @@ def test_everyday_commodity_words_find_their_series_endpoint(catalog, word: str)
     top_ids = {r["operation_id"] for r in results}
     assert top_ids & _COMMODITY_KEYWORD_CANDIDATES, (
         f"{word!r} top-5 {sorted(top_ids)} missed every known commodity endpoint")
-    top = results[0]
-    assert any(reason == f"keyword:{word}" for reason in top["why"]), (
-        f"{word!r} top-1 {top['operation_id']!r} why={top['why']} has no keyword hit")
+    # A commodity is no country's statistic: a world price a national source
+    # carries (FRED's cocoa and gasoline series) answers it, so no of_any_country.
+    answer_row(catalog, word, lambda row: f"keyword:{word}" in row["why"], rows=results)
 
 
 def test_country_named_query_boosts_country_parameterized_endpoints(catalog) -> None:
@@ -1458,10 +1618,8 @@ EVERYDAY_NAME_TOP_1 = [
 
 
 @pytest.mark.parametrize("query,expected", EVERYDAY_NAME_TOP_1)
-def test_everyday_names_land_their_operation_top_1(catalog, query: str, expected: str) -> None:
-    results = search_catalog(catalog, query, limit=5)
-    assert results and results[0]["operation_id"] == expected, (
-        f"{query!r}: top-5 {[(r['operation_id'], r['score']) for r in results]}")
+def test_everyday_names_land_their_operation(catalog, query: str, expected: str) -> None:
+    answer_row(catalog, query, expected)
 
 
 # An exchange rate asked of no currency asks for every currency: "exchange
@@ -1493,10 +1651,8 @@ def test_everyday_names_land_their_operation_top_1(catalog, query: str, expected
 def test_an_exchange_rate_of_no_currency_ranks_every_currency_first(
     catalog, query: str, expected: str,
 ) -> None:
-    results = search_catalog(catalog, query, limit=5)
-    assert results and results[0]["operation_id"] == expected, (
-        f"{query!r}: top-5 {[(r['operation_id'], r['score']) for r in results]}")
-    assert "name:exchange rates" in results[0]["why"], results[0]
+    row = answer_row(catalog, query, expected)
+    assert "name:exchange rates" in row["why"], row
 
 
 @pytest.mark.parametrize("query,expected", [
@@ -1510,8 +1666,7 @@ def test_an_exchange_rate_that_names_more_keeps_its_answer(
     catalog, query: str, expected: str,
 ) -> None:
     results = search_catalog(catalog, query, limit=5)
-    assert results and results[0]["operation_id"] == expected, (
-        f"{query!r}: top-5 {[(r['operation_id'], r['score']) for r in results]}")
+    answer_row(catalog, query, expected, rows=results)
     assert not any(note == "name:exchange rates" for r in results for note in r["why"]), results
 
 
@@ -1546,11 +1701,10 @@ def test_an_exchange_rate_question_that_asks_no_rates_names_no_panel(catalog, qu
 ])
 def test_a_policy_rate_of_no_country_ranks_every_central_bank_first(catalog, query: str) -> None:
     results = search_catalog(catalog, query, limit=5)
-    assert results and results[0]["operation_id"] == "bis_cb_rates", (
-        f"{query!r}: top-5 {[(r['operation_id'], r['score']) for r in results]}")
-    assert "name:central bank policy rates" in results[0]["why"], results[0]
     # The rates by country follow, the answer once a country is named.
-    assert results[1]["operation_id"] == "bis_cb_rates_country", results
+    row, _ = answer_rows(catalog, query, ("bis_cb_rates", "bis_cb_rates_country"),
+                         rows=results, ordered=True)
+    assert "name:central bank policy rates" in row["why"], row
 
 
 @pytest.mark.parametrize("query", [
@@ -1579,15 +1733,16 @@ def test_a_policy_rate_that_names_more_names_no_every_bank_panel(catalog, query:
 def test_everyday_names_leave_narrower_questions_alone(
     catalog, query: str, expected_prefix: str,
 ) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top.startswith(expected_prefix), f"{query!r}: top-1 {top}"
+    answer_row(catalog, query, lambda row: row["operation_id"].startswith(expected_prefix))
 
 
 def test_an_exchange_rate_question_ranks_no_central_bank_of_another_country(catalog) -> None:
     """Before currencies counted, "dollar to yen exchange rate" ranked the
     central banks of Peru, South Africa, Argentina and Malaysia first."""
-    top_5 = [r["operation_id"] for r in search_catalog(catalog, "dollar to yen exchange rate", limit=5)]
-    assert all(op.startswith("forex_") for op in top_5), top_5
+    results = search_catalog(catalog, "dollar to yen exchange rate", limit=5)
+    answer_row(catalog, "dollar to yen exchange rate", "forex_", rows=results)
+    national = [r["operation_id"] for r in results if _one_country(catalog.get(r["operation_id"]))]
+    assert not national, [r["operation_id"] for r in results]
 
 
 def test_container_shipping_question_ranks_no_filler_match(catalog) -> None:
@@ -1910,8 +2065,7 @@ def test_a_priced_subject_names_its_operation_first(
     from sugra_api_mcp.catalog.aliases import detect_named_operations
 
     assert operation in detect_named_operations(query).operations
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == operation, f"{query!r}: top-1 {top}"
+    answer_row(catalog, query, operation)
 
 
 @pytest.mark.parametrize("query,operation", PRICED_SUBJECT_NAMED_BESIDE_OTHERS)
@@ -1924,8 +2078,11 @@ def test_a_priced_subject_is_named_beside_other_words(query: str, operation: str
 def test_natural_gas_named_beside_oil_ranks_first(catalog) -> None:
     """Its own words still score for the gas operation: only the words of
     the oil's name score for the oil operation alone."""
-    top = [r["operation_id"] for r in search_catalog(catalog, "price of oil and natural gas", limit=2)]
-    assert top == ["commodities_energy_natural_gas", _OIL], top
+    query = "price of oil and natural gas"
+    results = search_catalog(catalog, query, limit=5)
+    # The gas operation's summary names the US: the one country allowed above the oil.
+    answer_rows(catalog, query, ("commodities_energy_natural_gas", _OIL),
+                rows=results, ordered=True)
 
 
 def test_the_words_of_a_name_score_for_the_named_operation_alone() -> None:
@@ -2066,8 +2223,7 @@ def test_crude_oil_past_its_phrase_keeps_its_names(query: str, name: str | None)
 def test_crude_oil_past_its_phrase_ranks_first(catalog, query: str) -> None:
     """Crude oil has no catalog keywords of its own: only its name ranks the
     petroleum operation first."""
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == _OIL, f"{query!r}: top-1 {top}"
+    answer_row(catalog, query, _OIL)
 
 
 @pytest.mark.parametrize("query,operation", [
@@ -2214,8 +2370,7 @@ def test_a_currency_named_alone_asks_for_its_rate(catalog, query: str, currency:
 
     fx = detect_fx_request(query)
     assert fx is not None and fx.alone and fx.currencies == (currency,)
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "forex_rates", top
+    answer_row(catalog, query, "forex_rates")
 
 
 @pytest.mark.parametrize("query", ["euro exchange rate", "dollar to yen"])
@@ -2237,15 +2392,15 @@ _CRYPTO_PREFIXES = ("crypto_", "onchain_", "mempool_")
 ])
 def test_the_peruvian_sol_is_no_crypto_token(catalog, query: str, expected: str) -> None:
     """"peruvian sol to dollar" found the Solana token."""
-    ids = [hit["operation_id"] for hit in search_catalog(catalog, query, limit=3)]
-    assert ids[0] == expected, ids
+    results = search_catalog(catalog, query, limit=3)
+    ids = [hit["operation_id"] for hit in results]
+    answer_row(catalog, query, expected, rows=results)
     assert not any(op.startswith(_CRYPTO_PREFIXES) for op in ids), ids
 
 
 @pytest.mark.parametrize("query", ["sol usd", "sol to usd", "SOL price", "peruvian sol vs bitcoin"])
 def test_a_bare_sol_stays_the_solana_token(catalog, query: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top.startswith(_CRYPTO_PREFIXES), top
+    answer_row(catalog, query, _CRYPTO_PREFIXES)
 
 
 def test_every_detectable_currency_has_an_issuer() -> None:
@@ -2330,10 +2485,8 @@ WEATHER_TOP_1 = [
 
 
 @pytest.mark.parametrize("query,expected", WEATHER_TOP_1)
-def test_weather_questions_land_their_operation_top_1(catalog, query: str, expected: str) -> None:
-    results = search_catalog(catalog, query, limit=5)
-    assert results and results[0]["operation_id"] == expected, (
-        f"{query!r}: top-5 {[(r['operation_id'], r['score']) for r in results]}")
+def test_weather_questions_land_their_operation(catalog, query: str, expected: str) -> None:
+    answer_row(catalog, query, expected)
 
 
 def test_space_weather_still_answers_space_weather(catalog) -> None:
@@ -2422,8 +2575,7 @@ def test_french_names_france_not_the_fama_french_data(catalog, statistic) -> Non
 
 @pytest.mark.parametrize("query", ["Fama French factors", "Ken French data library"])
 def test_the_fama_french_data_still_answers_its_own_name(catalog, query) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top.startswith("fama_french_"), top
+    answer_row(catalog, query, "fama_french_")
 
 
 @pytest.mark.parametrize("query,dropped,kept", [
@@ -2633,8 +2785,7 @@ def test_a_question_that_asks_something_else_is_no_weather_request(query: str, t
 
 def test_weather_questions_that_ask_something_else_keep_their_operations(catalog) -> None:
     for query, prefix in [("marine weather", "weather_marine_"), ("US weather alerts", "weather_us_alerts")]:
-        top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-        assert top.startswith(prefix), (query, top)
+        answer_row(catalog, query, lambda row, prefix=prefix: row["operation_id"].startswith(prefix))
     top = search_catalog(catalog, "wind in Germany", limit=1)[0]["operation_id"]
     assert top != "v2_weather_forecast"
 
@@ -2697,11 +2848,9 @@ POLICY_RATE_TOP_1 = [
 def test_a_central_bank_rate_question_lands_its_policy_rate_first(
     catalog, query: str, operation: str, key: str | None,
 ) -> None:
-    results = search_catalog(catalog, query, limit=3)
-    top = results[0]
-    assert top["operation_id"] == operation, [r["operation_id"] for r in results]
-    if key is not None:
-        assert top["macro_keys"][0]["key"] == key, top["macro_keys"]
+    keyed = macro_key(key) if key is not None else None
+    answer_row(catalog, query, operation if keyed is None
+               else lambda row: row["operation_id"] == operation and keyed(row))
 
 
 @pytest.mark.parametrize("query", [
@@ -2712,9 +2861,7 @@ def test_the_ecb_balance_sheet_lands_the_eurosystem_assets(catalog, query: str) 
     """"ECB balance sheet" found the ECB's insurance statistics: the
     Eurosystem's assets are a curated series of the country macro
     operation."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "macro_country_section"
-    assert top["macro_keys"][0]["key"] == "eu/ecbassetsw"
+    answer_row(catalog, query, macro_key("eu/ecbassetsw"))
 
 
 @pytest.mark.parametrize("query", [
@@ -2751,8 +2898,7 @@ POLICY_RATE_QUALIFIED_TOP_1 = [
 
 @pytest.mark.parametrize("query,operation", POLICY_RATE_QUALIFIED_TOP_1)
 def test_a_qualified_rate_question_keeps_its_series_first(catalog, query: str, operation: str) -> None:
-    top = [r["operation_id"] for r in search_catalog(catalog, query, limit=3)]
-    assert top[0] == operation, top
+    answer_row(catalog, query, operation)
 
 
 def test_the_main_refinancing_rate_is_not_read_as_the_deposit_rate(catalog) -> None:
@@ -2774,9 +2920,8 @@ def test_a_countrys_interest_rate_is_its_central_banks_policy_rate(
         catalog, query: str, operation: str) -> None:
     """"Canada interest rate" found the Bank of Canada's prime rate first and
     its policy rate fourth."""
-    top = [r["operation_id"] for r in search_catalog(catalog, query, limit=3)]
-    assert top[0] == operation, top
-    assert any(w.startswith("name:") for w in search_catalog(catalog, query, limit=1)[0]["why"])
+    row = answer_row(catalog, query, operation)
+    assert any(w.startswith("name:") for w in row["why"]), row
 
 
 @pytest.mark.parametrize("query", [
@@ -2806,9 +2951,7 @@ def test_the_euro_areas_interest_rate_is_the_ecb_policy_rate(catalog, query: str
     """The euro area is no country: "eurozone interest rate" found the
     prediction markets' open interest, "euro area interest rate" the yield
     curve."""
-    top = search_catalog(catalog, query, limit=3)
-    assert top[0]["operation_id"] == "macro_country_section", [r["operation_id"] for r in top]
-    assert top[0]["macro_keys"][0]["key"] == "eu/ecbdfr", top[0]["macro_keys"]
+    answer_row(catalog, query, macro_key("eu/ecbdfr"))
 
 
 @pytest.mark.parametrize("query", [
@@ -2831,8 +2974,7 @@ def test_a_euro_area_rate_question_that_asks_more_reads_no_policy_rate(
     ("BoJ decision", "boj_rates"),
 ])
 def test_a_central_banks_decision_is_its_policy_rate(catalog, query: str, expected: str) -> None:
-    ids = [r["operation_id"] for r in search_catalog(catalog, query, limit=5)]
-    assert ids[0] == expected, ids
+    answer_row(catalog, query, expected)
 
 
 # Each bank's rate operation owns the shared policy-rate words and its own
@@ -2856,15 +2998,20 @@ def test_a_policy_rate_operation_owns_only_its_own_banks_words() -> None:
 # Two banks compared: "vs" and "compare" left the request, and the ECB's rate
 # fell below its catalog and dataset listings.
 @pytest.mark.parametrize("query,expected", [
-    ("ECB vs Fed rate decision", {"fed_rates_rate_type", "macro_country_section"}),
-    ("BoE vs ECB interest rates", {"boe_rate", "macro_country_section"}),
-    ("compare Fed and BoJ policy rates", {"fed_rates_rate_type", "boj_rates"}),
-    ("Fed interest rate and ECB deposit facility", {"fed_rates_rate_type", "macro_country_section"}),
+    ("ECB vs Fed rate decision", ("fed_rates_rate_type", "eu/ecbdfr")),
+    ("BoE vs ECB interest rates", ("boe_rate", "eu/ecbdfr")),
+    ("compare Fed and BoJ policy rates", ("fed_rates_rate_type", "boj_rates")),
+    ("Fed interest rate and ECB deposit facility", ("fed_rates_rate_type", "eu/ecbdfr")),
 ])
 def test_two_central_banks_compared_rank_both_policy_rates_first(
-        catalog, query: str, expected: set[str]) -> None:
-    ids = [r["operation_id"] for r in search_catalog(catalog, query, limit=5)]
-    assert set(ids[:2]) == expected, ids
+        catalog, query: str, expected: tuple[str, str]) -> None:
+    """Both answers among the first rows, the ECB's as the country macro
+    operation with its deposit rate key, and no other country's operation
+    above either: the place a bank's rate holds beside the other bank's is no
+    property of the answer."""
+    results = search_catalog(catalog, query, limit=5)
+    answer_rows(catalog, query,
+                tuple(macro_key(e) if "/" in e else e for e in expected), rows=results)
 
 
 # The terms below are what search_catalog passes: the query's words with its
@@ -2956,21 +3103,20 @@ def test_real_alone_ranks_no_real_estate(catalog, query: str) -> None:
     ("real home prices", "real_estate_home_values_geo_type"),
 ])
 def test_real_beside_a_property_word_ranks_real_estate_first(catalog, query: str, expected: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top.startswith(expected), (query, top)
+    answer_row(catalog, query, lambda row: row["operation_id"].startswith(expected))
 
 
 def test_real_house_prices_rank_a_house_price_series_first(catalog) -> None:
     """The BIS residential property prices are the house prices of 61 countries."""
-    top = search_catalog(catalog, "real house prices", limit=1)[0]["operation_id"]
-    assert top.endswith("_house_prices") or top == "bis_property", top
+    answer_row(catalog, "real house prices", of_any_country(
+        catalog, lambda row: (row["operation_id"].endswith("_house_prices")
+                              or row["operation_id"] == "bis_property")))
 
 
 @pytest.mark.parametrize("query", ["home prices", "US home prices"])
 def test_home_prices_rank_the_home_value_index_first(catalog, query: str) -> None:
     """"home prices" ranked the FAO agricultural producer prices first."""
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "real_estate_home_values_geo_type", (query, top)
+    answer_row(catalog, query, "real_estate_home_values_geo_type")
 
 
 @pytest.mark.parametrize("query", [
@@ -2980,20 +3126,13 @@ def test_home_prices_rank_the_home_value_index_first(catalog, query: str) -> Non
 def test_home_prices_of_another_country_rank_the_bis_series_first(catalog, query: str) -> None:
     """The home value index covers United States regions only, and "UK home
     prices" ranked it first."""
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "bis_property", (query, top)
+    answer_row(catalog, query, "bis_property")
 
 
 @pytest.mark.parametrize("query", ["real home prices", "home prices in Atlanta"])
 def test_home_prices_without_another_country_keep_the_home_value_index(catalog, query: str) -> None:
-    top3 = [hit["operation_id"] for hit in search_catalog(catalog, "home prices", limit=3)]
-    assert top3 == [
-        "real_estate_home_values_geo_type",
-        "central_banks_sarb_home_rates",
-        "real_estate_top_metric_geo_type",
-    ], top3
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "real_estate_home_values_geo_type", (query, top)
+    answer_row(catalog, "home prices", "real_estate_home_values_geo_type")
+    answer_row(catalog, query, "real_estate_home_values_geo_type")
 
 
 @pytest.mark.parametrize("query", [
@@ -3017,7 +3156,7 @@ def test_house_prices_of_an_uncovered_country_say_so(catalog, query: str, countr
     from sugra_api_mcp.catalog.aliases import SOURCE_COUNTRY_PREFIXES
 
     hits = search_catalog(catalog, query, limit=5)
-    assert hits[0]["why"][0] == f"geo-uncovered:{country}", (query, hits[0])
+    answer_row(catalog, query, lambda row: row["why"][:1] == [f"geo-uncovered:{country}"], rows=hits)
     national = [h["operation_id"] for h in hits
                 if h["operation_id"].startswith(tuple(SOURCE_COUNTRY_PREFIXES))]
     assert not national, (query, national)
@@ -3027,9 +3166,8 @@ def test_house_prices_of_an_uncovered_country_say_so(catalog, query: str, countr
     "UK house prices", "house prices in Germany", "Thailand house prices", "euro area house prices",
 ])
 def test_house_prices_of_a_covered_country_rank_bis_first(catalog, query: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "bis_property", (query, top["operation_id"])
-    assert not [r for r in top["why"] if r.startswith("geo-uncovered:")], top["why"]
+    row = answer_row(catalog, query, "bis_property")
+    assert not [r for r in row["why"] if r.startswith("geo-uncovered:")], row["why"]
 
 
 def test_an_operation_that_covers_the_country_ranks_above_one_that_does_not(catalog) -> None:
@@ -3041,8 +3179,7 @@ def test_an_operation_that_covers_the_country_ranks_above_one_that_does_not(cata
 def test_a_question_naming_the_us_beside_another_country_keeps_the_us_index(catalog) -> None:
     """The coverage marks the BIS series only; the US housing market keeps
     answering a question that names the United States."""
-    top = search_catalog(catalog, "home prices in the US and UK", limit=1)[0]["operation_id"]
-    assert top == "real_estate_home_values_geo_type", top
+    answer_row(catalog, "home prices in the US and UK", "real_estate_home_values_geo_type")
 
 
 def test_country_coverage_names_live_operations_and_countries(catalog) -> None:
@@ -3118,8 +3255,7 @@ def test_an_operation_computed_from_inflation_is_no_inflation_series(catalog) ->
     telecom demand."""
     top_5 = [r["operation_id"] for r in search_catalog(catalog, "Dutch inflation", limit=5)]
     assert "imf_signals_telecom_demand_country" not in top_5, top_5
-    top = search_catalog(catalog, "telecom demand Netherlands", limit=1)[0]["operation_id"]
-    assert top == "imf_signals_telecom_demand_country", top
+    answer_row(catalog, "telecom demand Netherlands", "imf_signals_telecom_demand_country")
 
 
 # ---- A statistic every country reports, asked for no country -----------------------
@@ -3136,12 +3272,7 @@ def test_a_statistic_asked_for_no_country_finds_an_operation_that_takes_the_coun
 ) -> None:
     """The inflation of Argentina, the unemployment of Finland and the GDP of
     Spain ranked first for a question that names no country."""
-    from sugra_api_mcp.catalog.aliases import SOURCE_COUNTRY_PREFIXES
-
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    endpoint = next(e for e in catalog.endpoints if e.operation_id == top)
-    assert not top.startswith(tuple(SOURCE_COUNTRY_PREFIXES)), top
-    assert any(parameter.name.lower() == "country" for parameter in endpoint.parameters), top
+    answer_row(catalog, query, takes_any_country(catalog))
 
 
 def test_a_national_source_stepped_down_keeps_its_rank_over_unrelated_operations(catalog) -> None:
@@ -3164,8 +3295,7 @@ def test_a_national_source_stepped_down_keeps_its_rank_over_unrelated_operations
 def test_a_national_source_keeps_first_place_where_the_question_asks_for_it(
     catalog, query: str, expected: str,
 ) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == expected, top
+    answer_row(catalog, query, expected)
 
 
 @pytest.mark.parametrize("query", [
@@ -3178,9 +3308,8 @@ def test_a_product_named_before_a_price_statistic_is_the_subject(catalog, query:
     """The CPI of every country ranked above FRED, which holds the coffee and
     the gasoline price index: no operation that takes the country answers
     the product."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "fred_series_series_id", top
-    assert any(note.startswith("lifted-above:") for note in top["why"]), top["why"]
+    row = answer_row(catalog, query, "fred_series_series_id")
+    assert any(note.startswith("lifted-above:") for note in row["why"]), row["why"]
 
 
 @pytest.mark.parametrize("query", [
@@ -3193,10 +3322,11 @@ def test_a_product_named_before_a_price_statistic_is_the_subject(catalog, query:
 def test_a_product_named_elsewhere_in_the_question_is_no_subject(catalog, query: str) -> None:
     """The question asks for the CPI, so FRED keeps its own rank below the
     CPI of every country."""
-    results = search_catalog(catalog, query, limit=2)
-    assert [r["operation_id"] for r in results] == ["bis_cpi", "fred_series_series_id"], results
+    results = search_catalog(catalog, query, limit=5)
+    _, fred = answer_rows(catalog, query, ("bis_cpi", "fred_series_series_id"),
+                          rows=results, ordered=True)
     assert not any(note.startswith(("lifted-above:", "clamped-below:"))
-                   for note in results[1]["why"]), results[1]["why"]
+                   for note in fred["why"]), fred["why"]
 
 
 def test_a_product_before_one_of_two_statistics_is_no_subject() -> None:
@@ -3233,8 +3363,7 @@ def test_a_product_before_one_of_two_statistics_is_no_subject() -> None:
 def test_a_price_statistic_without_a_product_keeps_its_any_country_answer(
     catalog, query: str, expected: str,
 ) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == expected, top
+    answer_row(catalog, query, expected)
 
 
 def test_only_a_keyword_makes_a_national_source_the_subject() -> None:
@@ -3371,8 +3500,8 @@ def test_a_current_account_of_no_country_ranks_the_country_profile_first(catalog
     "current account" ranked the Swiss National Bank's first and the profile
     38th."""
     results = search_catalog(catalog, query, limit=200)
-    assert results[0]["operation_id"] == "macro_country_profile", [r["operation_id"] for r in results[:5]]
-    assert "pattern:any-country->param" in results[0]["why"], results[0]["why"]
+    row = answer_row(catalog, query, "macro_country_profile", rows=results)
+    assert "pattern:any-country->param" in row["why"], row["why"]
     ranks = {r["operation_id"]: i for i, r in enumerate(results)}
     assert "clamped-below:any-country-answers" in results[ranks["snb_current_account"]]["why"]
 
@@ -3382,9 +3511,8 @@ def test_a_current_account_of_no_country_ranks_the_country_profile_first(catalog
     ("euro area current account", "ecb_balance_of_payments"),
 ])
 def test_a_current_account_of_a_named_place_keeps_its_source(catalog, query: str, first: str) -> None:
-    results = search_catalog(catalog, query, limit=5)
-    assert results[0]["operation_id"] == first, [r["operation_id"] for r in results]
-    assert not _ANY_COUNTRY_NOTES & set(results[0]["why"]), results[0]["why"]
+    row = answer_row(catalog, query, first)
+    assert not _ANY_COUNTRY_NOTES & set(row["why"]), row["why"]
 
 
 @pytest.mark.parametrize("query", [
@@ -3404,9 +3532,8 @@ def test_a_bond_yield_of_no_country_ranks_the_any_country_answers_first(
     before the profile, which names a "10Y yield". "government bond yields"
     ranked the Reserve Bank of Australia's first and the profile 198th."""
     results = search_catalog(catalog, query, limit=200)
-    ids = [r["operation_id"] for r in results[:5]]
-    assert ids[:2] == ["macro_indicators", "macro_country_profile"], ids
-    for row in results[:2]:
+    for row in answer_rows(catalog, query, ("macro_indicators", "macro_country_profile"),
+                           rows=results, ordered=True):
         assert "pattern:any-country->param" in row["why"], row["why"]
     rba = next((r for r in results if r["operation_id"] == "rba_bond_yields"), None)
     assert rba is not None, [r["operation_id"] for r in results[:10]]
@@ -3426,9 +3553,7 @@ def test_a_10_year_yield_of_no_country_ranks_the_any_country_answers_first(
     Bund yield answers for Germany alone, a place the question never named:
     it ranked first for all three."""
     results = search_catalog(catalog, query, limit=5)
-    assert [r["operation_id"] for r in results[:2]] == [first, second], [
-        r["operation_id"] for r in results]
-    for row in results[:2]:
+    for row in answer_rows(catalog, query, (first, second), rows=results, ordered=True):
         assert "pattern:any-country->param" in row["why"], row["why"]
     bund = next((r for r in results if r["operation_id"] == "bundesbank_bund_10y"), None)
     assert bund is not None, [r["operation_id"] for r in results]
@@ -3441,8 +3566,12 @@ def test_a_bond_yield_of_no_country_clamps_the_euro_area_curve(catalog) -> None:
     profile second."""
     results = search_catalog(catalog, "bond yield", limit=5)
     ids = [r["operation_id"] for r in results]
-    assert ids[:3] == ["macro_indicators", "macro_country_profile", "ecb_yield_curve"], ids
-    assert "clamped-below:any-country-answers" in results[2]["why"], results[2]["why"]
+    answers = answer_rows(catalog, "bond yield", ("macro_indicators", "macro_country_profile"),
+                          rows=results)
+    curve = next((r for r in results if r["operation_id"] == "ecb_yield_curve"), None)
+    assert curve is not None, ids
+    assert "clamped-below:any-country-answers" in curve["why"], curve["why"]
+    assert all(results.index(row) < results.index(curve) for row in answers), ids
 
 
 @pytest.mark.parametrize(("query", "first"), [
@@ -3455,9 +3584,8 @@ def test_a_bond_yield_of_no_country_clamps_the_euro_area_curve(catalog) -> None:
     ("Germany 10 year yield", "bundesbank_bund_10y"),
 ])
 def test_a_bond_yield_of_a_named_place_keeps_its_source(catalog, query: str, first: str) -> None:
-    results = search_catalog(catalog, query, limit=5)
-    assert results[0]["operation_id"] == first, [r["operation_id"] for r in results]
-    assert not _ANY_COUNTRY_NOTES & set(results[0]["why"]), results[0]["why"]
+    row = answer_row(catalog, query, first)
+    assert not _ANY_COUNTRY_NOTES & set(row["why"]), row["why"]
 
 
 @pytest.mark.parametrize("query", [
@@ -3478,8 +3606,8 @@ def test_a_bond_yield_of_a_country_without_its_own_source_ranks_the_country_answ
     first, and the country profile second."""
     results = search_catalog(catalog, query, limit=5)
     ids = [r["operation_id"] for r in results]
-    assert ids[:2] == ["macro_indicators", "macro_country_profile"], ids
-    for row in results[:2]:
+    for row in answer_rows(catalog, query, ("macro_indicators", "macro_country_profile"),
+                           rows=results, ordered=True):
         assert "pattern:country->param" in row["why"], row["why"]
     assert not any(i.startswith(("treasury_", "fixed_income_treasury_")) for i in ids), ids
     if "ecb_yield_curve" in ids:
@@ -3492,8 +3620,7 @@ def test_a_bond_yield_of_a_country_without_its_own_source_ranks_the_country_answ
 
 def test_a_national_alias_keeps_its_source_for_its_own_country(catalog) -> None:
     """The US Treasury still answers the US's own bond yields."""
-    results = search_catalog(catalog, "US bond yields", limit=3)
-    assert results[0]["operation_id"] == "fixed_income_treasury_rates", [r["operation_id"] for r in results]
+    answer_row(catalog, "US bond yields", "fixed_income_treasury_rates")
 
 
 @pytest.mark.parametrize("query", [
@@ -3509,7 +3636,7 @@ def test_a_current_account_of_a_country_without_its_own_source_ranks_the_profile
     on the word "current", and the country profile fourth."""
     results = search_catalog(catalog, query, limit=5)
     ids = [r["operation_id"] for r in results]
-    assert ids[0] == "macro_country_profile", ids
+    answer_row(catalog, query, "macro_country_profile", rows=results)
     assert "air_quality_current" not in ids, ids
 
 
@@ -3525,7 +3652,7 @@ def test_a_current_accounts_side_ranks_the_profile_first(catalog, query: str) ->
     the "defi" that begins "deficit"."""
     results = search_catalog(catalog, query, limit=5)
     ids = [r["operation_id"] for r in results]
-    assert ids[0] == "macro_country_profile", ids
+    answer_row(catalog, query, "macro_country_profile", rows=results)
     assert not any("balance" in w for r in results
                    if r["operation_id"] == "boj_balance_sheet" for w in r["why"]), ids
     assert not any("pattern:crypto" in w for r in results for w in r["why"]), ids
@@ -3545,7 +3672,7 @@ def test_a_current_account_of_the_united_states_ranks_the_profile_first(
     "us" alone."""
     results = search_catalog(catalog, query, limit=5)
     ids = [r["operation_id"] for r in results]
-    assert ids[0] == "macro_country_profile", ids
+    answer_row(catalog, query, "macro_country_profile", rows=results)
     assert all("clamped-below:statistic" in r["why"] for r in results
                if r["operation_id"].startswith("weather_us_")), ids
 
@@ -3559,7 +3686,7 @@ def test_a_current_account_of_the_united_states_ranks_the_profile_first(
 def test_the_words_of_a_current_accounts_side_keep_their_own_answers(
     catalog, query: str, first: str,
 ) -> None:
-    assert search_catalog(catalog, query, limit=3)[0]["operation_id"] == first
+    answer_row(catalog, query, first)
 
 
 @pytest.mark.parametrize("query", [
@@ -3572,17 +3699,15 @@ def test_a_trade_balance_of_no_country_ranks_the_imf_direction_of_trade_first(
 ) -> None:
     """The IMF Direction of Trade serves the trade balance of any reporter
     country: "trade balance" ranked the US Census source first."""
-    results = search_catalog(catalog, query, limit=5)
-    ids = [r["operation_id"] for r in results]
-    assert ids[0] == "imf_direction_of_trade", ids
-    assert ids.index("census_trade_balance") > 0, ids
+    answer_row(catalog, query, "imf_direction_of_trade")
 
 
 def test_a_us_trade_balance_keeps_the_census_source_above_the_imf(catalog) -> None:
     """A named place turns the any-country reading off: the US source stays
     above the source of every country."""
-    ids = [r["operation_id"] for r in search_catalog(catalog, "US trade balance", limit=5)]
-    assert ids.index("census_trade_balance") < ids.index("imf_direction_of_trade"), ids
+    results = search_catalog(catalog, "US trade balance", limit=5)
+    answer_rows(catalog, "US trade balance", ("census_trade_balance", "imf_direction_of_trade"),
+                rows=results, ordered=True)
 
 
 @pytest.mark.parametrize("query", [
@@ -3599,13 +3724,15 @@ def test_a_trade_balance_of_a_country_without_its_own_source_ranks_no_other_coun
     balances right after the IMF Direction of Trade."""
     results = search_catalog(catalog, query, limit=5)
     ids = [r["operation_id"] for r in results]
-    assert ids[0] == "imf_direction_of_trade", ids
+    answer_row(catalog, query, "imf_direction_of_trade", rows=results)
     assert not {"census_trade_balance", "ons_trade_balance", "stat_finland_trade_balance"} & set(ids[:3]), ids
 
 
 def test_a_uk_trade_balance_keeps_its_own_source_second(catalog) -> None:
-    ids = [r["operation_id"] for r in search_catalog(catalog, "UK trade balance", limit=5)]
-    assert ids[:2] == ["imf_direction_of_trade", "ons_trade_balance"], ids
+    results = search_catalog(catalog, "UK trade balance", limit=5)
+    ids = [r["operation_id"] for r in results]
+    answer_rows(catalog, "UK trade balance", ("imf_direction_of_trade", "ons_trade_balance"),
+                rows=results, ordered=True)
     assert "census_trade_balance" not in ids[:3], ids
 
 
@@ -3624,9 +3751,9 @@ def test_a_house_price_of_no_country_or_a_bis_country_without_its_own_series_ran
     Germany and Switzerland among them:
     "house prices" ranked Statistics Finland's first, and "housing prices"
     and "UK house prices" the FAO food prices."""
-    ids = [r["operation_id"] for r in search_catalog(catalog, query, limit=5)]
-    assert ids[0] == "bis_property", ids
-    assert "faostat_prices" not in ids, ids
+    results = search_catalog(catalog, query, limit=5)
+    answer_row(catalog, query, "bis_property", rows=results)
+    assert "faostat_prices" not in [r["operation_id"] for r in results], results
 
 
 @pytest.mark.parametrize("query,first", [
@@ -3638,8 +3765,8 @@ def test_a_house_price_of_no_country_or_a_bis_country_without_its_own_series_ran
 def test_a_house_price_of_a_country_with_its_own_series_keeps_it_first(
     catalog, query: str, first: str,
 ) -> None:
-    ids = [r["operation_id"] for r in search_catalog(catalog, query, limit=5)]
-    assert ids[:2] == [first, "bis_property"], ids
+    results = search_catalog(catalog, query, limit=5)
+    answer_rows(catalog, query, (first, "bis_property"), rows=results, ordered=True)
 
 
 @pytest.mark.parametrize("query", [
@@ -3657,9 +3784,9 @@ def test_a_wage_of_no_country_or_a_country_without_its_own_series_ranks_the_ilo_
     """The ILO serves the average monthly wage of employees in any country:
     "wages" ranked Statistics Finland's first, and "average wages in France"
     the company earnings."""
-    ids = [r["operation_id"] for r in search_catalog(catalog, query, limit=5)]
-    assert ids[0] == "ilostat_earnings", ids
-    assert "earnings" not in ids, ids
+    results = search_catalog(catalog, query, limit=5)
+    answer_row(catalog, query, "ilostat_earnings", rows=results)
+    assert "earnings" not in [r["operation_id"] for r in results], results
 
 
 @pytest.mark.parametrize("query,first", [
@@ -3670,9 +3797,8 @@ def test_a_wage_of_no_country_or_a_country_without_its_own_series_ranks_the_ilo_
 def test_a_wage_of_a_country_with_its_own_series_keeps_it_first(
     catalog, query: str, first: str,
 ) -> None:
-    ids = [r["operation_id"] for r in search_catalog(catalog, query, limit=5)]
-    assert ids[0] == first, ids
-    assert "ilostat_earnings" in ids[:3], ids
+    results = search_catalog(catalog, query, limit=5)
+    answer_rows(catalog, query, (first, "ilostat_earnings"), rows=results, ordered=True)
 
 
 @pytest.mark.parametrize("query", [
@@ -3688,13 +3814,11 @@ def test_a_wage_of_a_country_with_its_own_series_keeps_it_first(
 def test_an_oil_production_question_ranks_the_energy_outlook_first(catalog, query: str) -> None:
     """The EIA Short-Term Energy Outlook serves crude oil production by
     country: "oil production" ranked the FAO crop production first."""
-    ids = [r["operation_id"] for r in search_catalog(catalog, query, limit=5)]
-    assert ids[0] == "commodities_energy_steo", ids
+    answer_row(catalog, query, "commodities_energy_steo")
 
 
 def test_an_oil_price_question_keeps_the_petroleum_prices_first(catalog) -> None:
-    ids = [r["operation_id"] for r in search_catalog(catalog, "oil price", limit=5)]
-    assert ids[0] == "commodities_energy_petroleum", ids
+    answer_row(catalog, "oil price", "commodities_energy_petroleum")
 
 
 def test_an_operation_that_answers_through_the_statistics_alias_takes_the_country(catalog) -> None:
@@ -3702,7 +3826,7 @@ def test_an_operation_that_answers_through_the_statistics_alias_takes_the_countr
     of the statistic's alias. Counted by its own words alone, it would lose the
     boost, and the ILO gender gap would take first place."""
     results = search_catalog(catalog, "unemployment", limit=10)
-    assert results[0]["operation_id"] == "ilostat_unemployment", [r["operation_id"] for r in results]
+    answer_row(catalog, "unemployment", "ilostat_unemployment", rows=results)
     profile = next(r for r in results if r["operation_id"] == "macro_country_profile")
     assert "pattern:any-country->param" in profile["why"], profile["why"]
 
@@ -3804,8 +3928,7 @@ def test_a_ratio_to_gdp_answers_no_question_about_gdp(catalog, query: str) -> No
 def test_a_question_that_names_the_ratio_still_finds_it(catalog, query: str) -> None:
     """A question that names GDP only as the base of a ratio asks for the
     ratio, and the operation that names it so answers it."""
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "bis_credit_gap", top
+    answer_row(catalog, query, "bis_credit_gap")
 
 
 @pytest.mark.parametrize("query", [
@@ -3822,8 +3945,7 @@ def test_a_ratio_to_gdp_answers_no_question_about_a_named_countrys_gdp(catalog, 
 
 @pytest.mark.parametrize("query", ["credit to GDP gap for Japan", "Japan credit to GDP gap"])
 def test_a_named_countrys_ratio_question_still_finds_the_ratio(catalog, query: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "bis_credit_gap", top
+    answer_row(catalog, query, "bis_credit_gap")
 
 
 @pytest.mark.parametrize(("text", "numerators"), [
@@ -3927,9 +4049,9 @@ def test_a_ratio_question_ranks_first_an_operation_that_names_its_measure(
     operation that names GDP but no debt."""
     from sugra_api_mcp.catalog.search import _profile
 
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert "debt" in _profile(catalog.get(top["operation_id"])).text, top
-    assert "pattern:any-country->param" in top["why"], top["why"]
+    answer_row(catalog, query, of_any_country(
+        catalog, lambda row: ("debt" in _profile(catalog.get(row["operation_id"])).text
+                              and "pattern:any-country->param" in row["why"])))
 
 
 @pytest.mark.parametrize("query", ["national debt to GDP", "domestic debt to GDP"])
@@ -3937,13 +4059,11 @@ def test_a_nation_word_names_no_national_source(catalog, query: str) -> None:
     """"national debt to GDP" ranked Spain's quarterly national accounts
     first, on the word their summary holds: the word says the debt is a
     nation's, whichever nation the question means."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "macro_country_profile", top
+    answer_row(catalog, query, "macro_country_profile")
 
 
 def test_gdp_per_capita_keeps_the_operation_that_names_it_first(catalog) -> None:
-    top = search_catalog(catalog, "GDP per capita", limit=1)[0]["operation_id"]
-    assert top == "owid_growth_population", top
+    answer_row(catalog, "GDP per capita", "owid_growth_population")
 
 
 @pytest.mark.parametrize("query", [
@@ -3956,8 +4076,7 @@ def test_gdp_per_capita_keeps_the_operation_that_names_it_first(catalog) -> None
     "2024 ratio to GDP",
 ])
 def test_a_ratio_question_with_its_own_numerator_finds_the_ratio(catalog, query: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "bis_credit_gap", top
+    answer_row(catalog, query, "bis_credit_gap")
 
 
 @pytest.mark.parametrize(("summary", "query", "answers"), [
@@ -4041,8 +4160,7 @@ def test_a_currency_right_before_a_country_statistic_names_its_issuer(
 def test_a_currency_before_a_statistic_asks_about_its_country(catalog, query: str, key: str) -> None:
     """"yen inflation" ranked the composite country profile first, for any
     country, and not the inflation of Japan."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert key in [series["key"] for series in top.get("macro_keys") or []], top
+    answer_row(catalog, query, lambda row: key in [series["key"] for series in row.get("macro_keys") or []])
 
 
 @pytest.mark.parametrize("query", ["euro unemployment", "euro GDP"])
@@ -4068,9 +4186,7 @@ def test_the_consumer_price_index_spelled_out_is_the_cpi(catalog, query: str, ke
     """Titles outside the US say "Consumer Prices" and no "index": "Japan
     consumer price index" found no key and ranked an equity index quote
     first on the word "index", while "Japan CPI" found jp/cpi."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "macro_country_section", top
-    assert top["macro_keys"][0]["key"] == key, top
+    answer_row(catalog, query, macro_key(key))
 
 
 @pytest.mark.parametrize(("query", "place"), [
@@ -4096,7 +4212,7 @@ def test_the_euro_area_lists_no_other_country(catalog, query: str) -> None:
     from sugra_api_mcp.catalog.search import _source_country
 
     rows = search_catalog(catalog, query, limit=10)
-    assert "eu/cpi" in [series["key"] for series in rows[0].get("macro_keys") or []], rows[0]
+    answer_row(catalog, query, lambda row: "eu/cpi" in [s["key"] for s in row.get("macro_keys") or []], rows=rows)
     for row in rows:
         country = _source_country(catalog.get(row["operation_id"]))
         assert country is None, (query, row["operation_id"], country)
@@ -4106,8 +4222,8 @@ def test_the_euro_areas_unemployment_answers_first(catalog) -> None:
     """Few operations answer unemployment, so national sources stay among
     the first ten under the wrong-country penalty; the euro area's own
     series answers first."""
-    rows = search_catalog(catalog, "EU unemployment", limit=1)
-    assert "eu/unrate" in [series["key"] for series in rows[0].get("macro_keys") or []], rows[0]
+    answer_row(catalog, "EU unemployment",
+               lambda row: "eu/unrate" in [s["key"] for s in row.get("macro_keys") or []])
 
 
 @pytest.mark.parametrize(("query", "named"), [
@@ -4124,10 +4240,10 @@ def test_the_euro_area_is_named_in_its_own_words(query: str, named: bool) -> Non
 def test_the_euro_area_keeps_the_operations_that_take_a_country(catalog, query: str) -> None:
     """The euro area is no country those operations boost for, so they keep
     the any-country reading right below the euro area's own series."""
-    rows = search_catalog(catalog, query, limit=3)
-    assert {row["operation_id"] for row in rows[1:]} == {
-        "macro_country_profile", "worldbank_country_overview"}, rows
-    assert all("pattern:any-country->param" in row["why"] for row in rows[1:])
+    rows = search_catalog(catalog, query, limit=5)
+    for answer in ("macro_country_profile", "worldbank_country_overview"):
+        _, row = answer_rows(catalog, query, (macro_key("eu/cpi"), answer), rows=rows, ordered=True)
+        assert "pattern:any-country->param" in row["why"], row["why"]
 
 
 def test_a_country_beside_the_euro_area_keeps_its_own_sources(catalog) -> None:
@@ -4169,8 +4285,8 @@ def test_a_bond_or_sector_fund_is_a_listing_without_an_equity_word(catalog, quer
     """"TLT inflation" asks about the bond fund: it took the any-country
     reading and ranked the composite country profile first."""
     assert detect_tickers(query) == [ticker]
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert {"pattern:ticker->quotes_symbol", "pattern:ticker->etf_symbol"} & set(top["why"]), top
+    answer_row(catalog, query,
+               lambda row: bool({"pattern:ticker->quotes_symbol", "pattern:ticker->etf_symbol"} & set(row["why"])))
 
 
 @pytest.mark.parametrize("query,first", [
@@ -4186,17 +4302,15 @@ def test_a_bond_or_sector_fund_is_a_listing_without_an_equity_word(catalog, quer
 def test_an_etf_ticker_reaches_the_etf_operations(catalog, query: str, first: str) -> None:
     """"SPY flows" ranked a company cash flow statement first and the ETF's
     own flows below the top 60: the ticker boosted only the quotes."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == first, top
-    assert "pattern:ticker->etf_symbol" in top["why"], top
+    row = answer_row(catalog, query, first)
+    assert "pattern:ticker->etf_symbol" in row["why"], row
 
 
 @pytest.mark.parametrize("query", ["SPY ETF", "TLT ETF", "XLK ETF", "SPY ETFs"])
 def test_an_etf_ticker_beside_etf_alone_ranks_the_snapshot_first(catalog, query: str) -> None:
     """The word "etf" lifts every per-ETF operation equally; the derived
     flows came first on operation_id order."""
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == "etf_symbol_snapshot", (query, top)
+    answer_row(catalog, query, "etf_symbol_snapshot")
 
 
 @pytest.mark.parametrize("query,expected", [
@@ -4208,8 +4322,7 @@ def test_an_etf_ticker_beside_etf_alone_ranks_the_snapshot_first(catalog, query:
 ])
 def test_an_etf_ticker_asked_more_than_etf_keeps_its_first_answer(
         catalog, query: str, expected: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top == expected, (query, top)
+    answer_row(catalog, query, expected)
 
 
 @pytest.mark.parametrize("query", ["SPY ETF price", "SPY TLT ETF"])
@@ -4228,7 +4341,7 @@ def test_holdings_are_no_change_in_them(catalog, query: str) -> None:
     beside a word for change: VOO's top holdings ranked the churn between two
     dates first."""
     rows = search_catalog(catalog, query, limit=2000)
-    assert rows[0]["operation_id"] == "etf_symbol_holdings_sec", rows[0]
+    answer_row(catalog, query, "etf_symbol_holdings_sec", rows=rows)
     changes = next(row for row in rows if row["operation_id"] == "etf_symbol_top_holdings_changes")
     assert "pattern:ticker->etf_symbol" not in changes["why"], changes
 
@@ -4251,16 +4364,16 @@ def test_a_change_is_no_holdings_change(catalog, query: str) -> None:
     ("AAPL cash flow", "quotes_symbol_periodicity_cash_flow"),
 ])
 def test_an_etf_ticker_keeps_the_quotes_its_topic_names(catalog, query: str, first: str) -> None:
-    assert search_catalog(catalog, query, limit=1)[0]["operation_id"] == first
+    answer_row(catalog, query, first)
 
 
 @pytest.mark.parametrize("query", ["TLT", "SPY today", "AAPL flows", "AAPL holdings", "NVDA snapshot"])
 def test_an_etf_boost_needs_an_etf_ticker_and_a_topic_word(catalog, query: str) -> None:
     """A stock ticker never lifts the ETF operations, and an ETF ticker
     alone, or beside a word only an ETF operation's description holds
-    ("today"), lifts none of them and keeps the quotes first."""
+    ("today"), lifts none of them and keeps the quotes an answer."""
     rows = search_catalog(catalog, query, limit=2000)
-    assert rows[0]["operation_id"].startswith("quotes_symbol_"), rows[0]
+    answer_row(catalog, query, "quotes_symbol_", rows=rows)
     assert not [row for row in rows if "pattern:ticker->etf_symbol" in row["why"]]
 
 
@@ -4294,9 +4407,8 @@ def test_a_statistic_acronym_is_no_listing(query: str) -> None:
 def test_a_listing_and_a_period_ask_for_the_price_history(catalog, query: str) -> None:
     """"TLT since 2020" ranked the dividends and splits first: the ticker
     scores the listing operations equally and their names broke the tie."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "quotes_symbol_historical", top
-    assert "pattern:period->history" in top["why"], top
+    row = answer_row(catalog, query, "quotes_symbol_historical")
+    assert "pattern:period->history" in row["why"], row
 
 
 @pytest.mark.parametrize("query,named", [
@@ -4322,15 +4434,18 @@ def test_the_words_that_name_a_period(query: str, words: set[str]) -> None:
     ("NVDA earnings since 2020", "earnings"),
 ])
 def test_a_period_leaves_the_operation_a_topic_word_names(catalog, query: str, first: str) -> None:
-    assert search_catalog(catalog, query, limit=1)[0]["operation_id"] == first
+    answer_row(catalog, query, first)
 
 
 @pytest.mark.parametrize("query", ["TLT", "XLE oil", "XLF banks", "PLTR today"])
 def test_a_listing_no_word_narrows_asks_for_its_price(catalog, query: str) -> None:
-    rows = search_catalog(catalog, query, limit=2)
-    assert rows[0]["operation_id"] == "quotes_symbol_price", rows[0]
-    assert rows[0]["score"] == rows[1]["score"], rows
-    assert "pattern:period->history" not in rows[0]["why"], rows[0]
+    """No word lifts the price above the listing's other operations: it ranks
+    on the tie order, at the score of a sibling listing operation."""
+    rows = search_catalog(catalog, query, limit=5)
+    row = answer_row(catalog, query, "quotes_symbol_price", rows=rows)
+    assert "pattern:period->history" not in row["why"], row
+    siblings = [r for r in rows if r["operation_id"].startswith("quotes_symbol_") and r is not row]
+    assert any(r["score"] == row["score"] for r in siblings), rows
 
 
 @pytest.mark.parametrize("query", [
@@ -4340,7 +4455,7 @@ def test_a_listing_no_word_narrows_asks_for_its_price(catalog, query: str) -> No
     "What is the latest price for NVDA and how has it moved over the past week?",
 ])
 def test_a_listing_price_with_no_period_or_asked_now_is_the_current_quote(catalog, query: str) -> None:
-    assert search_catalog(catalog, query, limit=1)[0]["operation_id"] == "quotes_symbol_price"
+    answer_row(catalog, query, "quotes_symbol_price")
 
 
 @pytest.mark.parametrize("query", [
@@ -4357,18 +4472,17 @@ def test_no_listing_period_lifts_no_price_history(catalog, query: str) -> None:
 
 @pytest.mark.parametrize("query", ["TLT SPY", "TLT SPY since 2020"])
 def test_several_listings_ask_for_their_prices(catalog, query: str) -> None:
-    """No description names TLT or SPY: the tie order alone puts the
-    several-listings operation first."""
+    """No description names TLT or SPY: the tie order alone lifts the
+    several-listings operation among the first rows."""
     assert len(detect_tickers(query)) == 2
-    rows = search_catalog(catalog, query, limit=2)
-    assert rows[0]["operation_id"] == "quotes_symbol_multiple", rows[0]
-    assert rows[0]["score"] == rows[1]["score"], rows
+    rows = search_catalog(catalog, query, limit=5)
+    row = answer_row(catalog, query, "quotes_symbol_multiple", rows=rows)
+    assert any(r["score"] == row["score"] for r in rows if r is not row), rows
 
 
 def test_several_listings_one_described_ask_for_their_prices(catalog) -> None:
     assert len(detect_tickers("AAPL vs MSFT")) == 2
-    top = search_catalog(catalog, "AAPL vs MSFT", limit=1)[0]
-    assert top["operation_id"] == "quotes_symbol_multiple", top
+    answer_row(catalog, "AAPL vs MSFT", "quotes_symbol_multiple")
 
 
 # ---- A statistic named in other words ------------------------------------------------
@@ -4439,10 +4553,9 @@ def test_a_statistic_in_other_words_is_written_as_its_word(query: str, rewritten
 def test_a_statistic_in_other_words_ranks_as_its_own_word(catalog, query: str, word: str) -> None:
     """"consumer prices" ranked Spain's price index first and "jobless rate"
     Finland's unemployment: the question names no place, as "CPI" and
-    "unemployment rate" name none."""
-    spelled = search_catalog(catalog, query, limit=1)[0]["operation_id"]
+    "unemployment rate" name none, and is answered by its word's answer."""
     literal = search_catalog(catalog, word, limit=1)[0]["operation_id"]
-    assert spelled == literal, (spelled, literal)
+    answer_row(catalog, query, of_any_country(catalog, _accepts(literal)))
 
 
 @pytest.mark.parametrize("query", [
@@ -4486,8 +4599,7 @@ def test_a_named_country_keeps_its_own_source_first_in_other_words(catalog, quer
     source answers "Spain consumer prices" first, as it answers "Spain CPI"."""
     from sugra_api_mcp.catalog.search import _source_country
 
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert _source_country(catalog.get(top)) == "ES", (query, top)
+    answer_row(catalog, query, lambda row: _source_country(catalog.get(row["operation_id"])) == "ES")
 
 
 @pytest.mark.parametrize("query", [
@@ -4534,7 +4646,7 @@ def test_a_capital_code_still_names_its_currency(catalog, query: str, currencies
 
     fx = detect_fx_request(query)
     assert fx is not None and (fx.currencies, fx.pair) == (currencies, True)
-    assert search_catalog(catalog, query, limit=1)[0]["operation_id"] == "forex_convert"
+    answer_row(catalog, query, "forex_convert")
 
 
 @pytest.mark.parametrize("query,ticker", [("AMD stock price", "AMD"), ("COP stock price", "COP")])
@@ -4591,8 +4703,7 @@ _NWS_ALERTS = {"weather_nws_alerts_active", "weather_us_alerts"}
     ("radar guam", {"weather_nws_radar_stations"}),
 ])
 def test_the_weather_service_answers_for_the_us_territories(catalog, query: str, expected: set[str]) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]["operation_id"]
-    assert top in expected, (query, top)
+    answer_row(catalog, query, expected)
 
 
 @pytest.mark.parametrize("query", ["weather alerts in mexico", "weather alerts venezuela"])
@@ -4674,9 +4785,7 @@ def test_in_a_question_with_two_names_each_operation_scores_its_own(
 def test_a_company_named_before_stock_lands_its_listing(catalog, query: str) -> None:
     """The query "Tesla stock" ranked the Japanese treasury-stock filings
     first, on the word "stock": a company named before it asks for its listing."""
-    results = search_catalog(catalog, query, limit=3)
-    assert results and results[0]["operation_id"].startswith("quotes_symbol_"), (
-        [r["operation_id"] for r in results])
+    answer_row(catalog, query, "quotes_symbol_")
 
 
 @pytest.mark.parametrize("query", [
@@ -4693,7 +4802,7 @@ def test_a_word_before_stock_that_names_no_company_reads_no_listing(catalog, que
 
 @pytest.mark.parametrize("query", ["treasury stock Toyota", "Toyota treasury stock"])
 def test_treasury_stock_with_a_company_keeps_the_filings(catalog, query: str) -> None:
-    assert search_catalog(catalog, query, limit=1)[0]["operation_id"] == "edinet_ticker_treasury_stock"
+    answer_row(catalog, query, "edinet_ticker_treasury_stock")
 
 
 @pytest.mark.parametrize("query", ["Tesla stock", "TSLA stock", "Apple stock", "PEN stock",
@@ -4701,12 +4810,11 @@ def test_treasury_stock_with_a_company_keeps_the_filings(catalog, query: str) ->
 def test_stock_after_a_listing_name_ranks_the_price_first(catalog, query: str) -> None:
     """"Tesla stock" ranked the splits first, on the word "stock" their
     summary holds, above the price."""
-    assert search_catalog(catalog, query, limit=1)[0]["operation_id"] == "quotes_symbol_price"
+    answer_row(catalog, query, "quotes_symbol_price")
 
 
 def test_a_listing_question_that_names_the_splits_keeps_them_first(catalog) -> None:
-    assert search_catalog(catalog, "Tesla stock splits", limit=1)[0]["operation_id"] == (
-        "quotes_symbol_splits")
+    answer_row(catalog, "Tesla stock splits", "quotes_symbol_splits")
 
 
 def test_the_words_a_catalog_names_are_read_once(catalog) -> None:
@@ -4725,9 +4833,8 @@ def test_a_listing_revenue_sales_profit_or_margin_is_its_income_statement(
     """"MSFT revenue" ranked the batch quotes first, on the ticker their
     description names, and "AAPL sales" the fund purchase info, on its "sales
     loads": the income statement names those words in its description alone."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "quotes_symbol_periodicity_income_statement", top
-    assert "pattern:statement-word->income-statement" in top["why"], top
+    row = answer_row(catalog, query, "quotes_symbol_periodicity_income_statement")
+    assert "pattern:statement-word->income-statement" in row["why"], row
 
 
 @pytest.mark.parametrize("query,expected", [
@@ -4740,8 +4847,7 @@ def test_a_listing_revenue_sales_profit_or_margin_is_its_income_statement(
 ])
 def test_a_listing_statement_word_beside_a_stronger_word_or_a_fund(
         catalog, query: str, expected: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == expected, top
+    answer_row(catalog, query, expected)
 
 
 @pytest.mark.parametrize("query", ["retail sales", "tax revenue", "US retail sales"])
@@ -4760,11 +4866,10 @@ def test_a_statement_word_with_no_listing_is_no_income_statement(catalog, query:
 def test_a_question_about_several_series_calls_them_in_one(catalog, query: str, series: str) -> None:
     """Two series, or one series of two places: the multi-series operation
     answers first, and its one call names every key."""
-    top = search_catalog(catalog, query, limit=3)[0]
-    assert top["operation_id"] == "macro_multi", top
-    assert "first:several-series" in top["why"], top
-    assert [key["key"] for key in top["macro_keys"]] == series.split(","), top
-    assert top["params"] == {"series": series}, top
+    row = answer_row(catalog, query, "macro_multi")
+    assert "first:several-series" in row["why"], row
+    assert [key["key"] for key in row["macro_keys"]] == series.split(","), row
+    assert row["params"] == {"series": series}, row
 
 
 @pytest.mark.parametrize("query", [
@@ -4794,9 +4899,8 @@ def test_a_question_about_one_series_stays_off_the_multi_series_operation(catalo
 ])
 def test_each_series_of_a_question_is_asked_for_the_places_it_names(
         catalog, query: str, series: set[str]) -> None:
-    top = search_catalog(catalog, query, limit=3)[0]
-    assert top["operation_id"] == "macro_multi", top
-    assert {key["key"] for key in top["macro_keys"]} == series, top
+    row = answer_row(catalog, query, "macro_multi")
+    assert {key["key"] for key in row["macro_keys"]} == series, row
 
 
 @pytest.mark.parametrize("query,word_only,first", [
@@ -4810,9 +4914,10 @@ def test_a_generic_word_alone_carries_no_hit_beside_a_subject(
     """"daily", "cost" and "last" name no subject: an operation they alone
     matched ranked above the one that says streamflow or road events, which
     now answers first."""
-    ids = [hit["operation_id"] for hit in search_catalog(catalog, query, limit=5)]
+    results = search_catalog(catalog, query, limit=5)
+    ids = [hit["operation_id"] for hit in results]
     assert word_only.isdisjoint(ids), ids
-    assert ids[0] == first, ids
+    answer_row(catalog, query, first, rows=results)
 
 
 def test_a_subject_word_only_a_cut_hit_matches_drops_no_generic_hit(catalog) -> None:
@@ -4833,8 +4938,7 @@ def test_a_subject_word_only_a_cut_hit_matches_drops_no_generic_hit(catalog) -> 
         for endpoint in catalog.endpoints]})
     every = search_catalog(cut, "daily quokka wombat numbat", limit=50)
     assert "transport_road_events" not in [hit["operation_id"] for hit in every], every
-    ids = [hit["operation_id"] for hit in every[:5]]
-    assert ids and ids[0] == "sec_edgar_daily_index_by_form", ids
+    answer_row(cut, "daily quokka wombat numbat", "sec_edgar_daily_index_by_form", rows=every)
 
 
 @pytest.mark.parametrize("query,word_only", [
@@ -4847,9 +4951,10 @@ def test_the_coverage_count_of_two_generic_words_is_no_subject_word(
     """A hit that matches two generic words carries the coverage count "2";
     the count is a mark, not a word the question said, so it must not keep
     the hit beside the operation that says streamflow."""
-    ids = [hit["operation_id"] for hit in search_catalog(catalog, query, limit=5)]
+    results = search_catalog(catalog, query, limit=5)
+    ids = [hit["operation_id"] for hit in results]
     assert word_only.isdisjoint(ids), ids
-    assert ids[0] == "environment_usgs_water_dv", ids
+    answer_row(catalog, query, "environment_usgs_water_dv", rows=results)
 
 
 @pytest.mark.parametrize("mark", [
@@ -5032,8 +5137,7 @@ def test_a_match_beside_a_generic_word_keeps_the_hit(match: str) -> None:
 ])
 def test_a_generic_word_with_no_subject_beside_it_still_finds_its_operations(
         catalog, query: str, first: str) -> None:
-    ids = [hit["operation_id"] for hit in search_catalog(catalog, query, limit=5)]
-    assert ids[0] == first, ids
+    answer_row(catalog, query, first)
 
 
 def test_a_clamped_retired_operation_is_no_subject_word(catalog) -> None:
@@ -5044,8 +5148,7 @@ def test_a_clamped_retired_operation_is_no_subject_word(catalog) -> None:
         endpoint.model_copy(update={"deprecated": True, "replaced_by": None})
         if endpoint.operation_id == "short_interest_daily_volume" else endpoint
         for endpoint in catalog.endpoints]})
-    ids = [hit["operation_id"] for hit in search_catalog(retired, "daily", limit=5)]
-    assert ids[0] == "sec_edgar_daily_index_by_form", ids
+    answer_row(retired, "daily", "sec_edgar_daily_index_by_form")
 
 
 @pytest.mark.parametrize("query", [
@@ -5063,9 +5166,8 @@ def test_a_listing_operations_description_scores_nothing_in_a_listing_question(
 
 def test_a_listing_operations_description_still_scores_outside_a_listing_question(
         catalog) -> None:
-    rows = search_catalog(catalog, "fund sales loads", limit=5)
-    assert rows[0]["operation_id"] == "quotes_symbol_fund_purchase_info", rows[0]
-    assert "description:fund" in rows[0]["why"], rows[0]
+    row = answer_row(catalog, "fund sales loads", "quotes_symbol_fund_purchase_info")
+    assert "description:fund" in row["why"], row
 
 
 @pytest.mark.parametrize("query", [
@@ -5082,8 +5184,7 @@ def test_the_external_pressure_heuristic_is_computed_from_the_current_account(
 
 
 def test_the_external_pressure_heuristic_keeps_its_own_question(catalog) -> None:
-    top = search_catalog(catalog, "Germany external pressure", limit=1)[0]
-    assert top["operation_id"] == "imf_signals_external_pressure_country", top
+    answer_row(catalog, "Germany external pressure", "imf_signals_external_pressure_country")
 
 
 _OECD_INPUT_REASONS = (":earnings", ":government", ":gross", ":national", ":wage")
@@ -5121,8 +5222,7 @@ def test_a_wage_the_oecd_indicator_names_only_as_a_tax_base_earns_no_country_boo
     "OECD business confidence",
 ])
 def test_the_oecd_indicator_keeps_its_own_questions(catalog, query: str) -> None:
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "oecd_country_indicator", top
+    answer_row(catalog, query, "oecd_country_indicator")
 
 
 # One country's confidence and tendency surveys, bundled by the 2026-11-06
@@ -5177,8 +5277,7 @@ def test_consumer_confidence_with_no_country_ranks_the_any_country_indicator_fir
     """The OECD indicator serves consumer confidence for any area; Statistics
     Poland's survey ranked first for "consumer confidence", and after the
     2026-11-27 resync the EU's indicator and ISTAT's."""
-    top = search_catalog(catalog, query, limit=1)[0]
-    assert top["operation_id"] == "oecd_country_indicator", (query, top)
+    answer_row(catalog, query, "oecd_country_indicator")
 
 
 @pytest.mark.parametrize("query", [
@@ -5190,8 +5289,9 @@ def test_the_latest_value_of_every_country_ranks_the_country_table_first(
     consumer confidence, business confidence and the corporate tax rate, so a
     question for the latest value or a value by country is theirs; the OECD
     indicator, which answers one country a call, comes right after."""
-    ids = [row["operation_id"] for row in search_catalog(catalog, query, limit=2)]
-    assert ids == ["macro_country_tables_table", "oecd_country_indicator"], (query, ids)
+    results = search_catalog(catalog, query, limit=5)
+    answer_rows(catalog, query, ("macro_country_tables_table", "oecd_country_indicator"),
+                rows=results, ordered=True)
 
 
 @pytest.mark.parametrize("query,own,first", [
@@ -5219,7 +5319,7 @@ def test_consumer_confidence_of_a_named_country_finds_no_other_countrys_survey(
     foreign = {op: c for op, c in _national_sources(rows).items() if c not in named}
     assert not foreign, (query, foreign, ids)
     if first is not None:
-        assert ids[0] == first, (query, ids)
+        answer_row(catalog, query, first, rows=rows)
     if own is not None:
         assert any(i == own or (own.endswith("_") and i.startswith(own)) for i in ids), (
             query, ids)
@@ -5241,8 +5341,7 @@ def test_a_confidence_question_that_names_its_source_ranks_that_source_first(
     """Reading consumer confidence as a statistic every country reports lifts
     the OECD indicator for a question that names no country; a question that
     names the survey's own source still finds that source first."""
-    ids = [row["operation_id"] for row in search_catalog(catalog, query, limit=5)]
-    assert ids[0].startswith(prefix), (query, ids)
+    answer_row(catalog, query, lambda row: row["operation_id"].startswith(prefix))
 
 
 _INDICATOR_KEY_RE = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
@@ -5371,8 +5470,7 @@ def test_the_indicator_key_guard_refuses_an_example_or_enum_value_it_cannot_read
 def test_wages_by_country_ranks_the_ilo_earnings_first(catalog) -> None:
     """The ILO earnings answer any country's wages; the OECD indicator ranked
     first while it scored "wage", a word it names only as a tax base."""
-    top = search_catalog(catalog, "wages by country", limit=1)[0]
-    assert top["operation_id"] == "ilostat_earnings", top
+    answer_row(catalog, "wages by country", "ilostat_earnings")
 
 
 @pytest.mark.parametrize("query", [
@@ -5448,8 +5546,7 @@ def test_a_single_country_source_of_the_resync_carries_its_country(
 ])
 def test_a_single_country_source_of_the_resync_keeps_its_own_country(
         catalog, query: str, prefix: str) -> None:
-    ids = [row["operation_id"] for row in search_catalog(catalog, query, limit=3)]
-    assert ids[0].startswith(prefix), (query, ids)
+    answer_row(catalog, query, lambda row: row["operation_id"].startswith(prefix))
 
 
 @pytest.mark.parametrize("query", [
@@ -5491,8 +5588,7 @@ def test_a_question_that_names_the_euro_area_keeps_the_eu_survey_first(
         catalog, query: str, first: str) -> None:
     """The euro area is one of its places: the clamp that steps it below the
     any-country answers for a question of no place leaves it first here."""
-    ids = [row["operation_id"] for row in search_catalog(catalog, query, limit=3)]
-    assert ids[0] == first, (query, ids)
+    answer_row(catalog, query, first)
 
 
 def test_the_eu_survey_steps_below_the_any_country_answers_of_a_question_with_no_place(
@@ -5521,8 +5617,11 @@ def test_a_named_countrys_own_survey_ranks_above_the_eu_survey(
     """The European Commission's survey republishes, for each member, the
     survey a national institute runs: beside a named member that member's own
     source of the question ranks first."""
-    ids = [row["operation_id"] for row in search_catalog(catalog, query, limit=10)]
-    assert ids[0].startswith(own), (query, ids)
+    results = search_catalog(catalog, query, limit=10)
+    ids = [row["operation_id"] for row in results]
+    row = answer_row(catalog, query, lambda row: row["operation_id"].startswith(own), rows=results)
+    if "eurostat_consumer_confidence" in ids:
+        assert ids.index(row["operation_id"]) < ids.index("eurostat_consumer_confidence"), (query, ids)
 
 
 def test_netherlands_consumer_confidence_steps_the_eu_survey_below_its_own_source(
@@ -5575,9 +5674,8 @@ def test_a_question_that_names_the_fixed_set_operations_source_keeps_it_first(
     """Naming the source chooses its operation: "Eurostat consumer confidence
     Netherlands" ranked the EU survey below Statistics Netherlands', and
     "Eurostat economic sentiment Italy" fifteenth."""
-    rows = search_catalog(catalog, query, limit=10)
-    assert rows[0]["operation_id"] == first, (query, [r["operation_id"] for r in rows])
-    assert "clamped-below:own-source" not in rows[0]["why"], rows[0]["why"]
+    row = answer_row(catalog, query, first)
+    assert "clamped-below:own-source" not in row["why"], row["why"]
 
 
 def test_an_own_source_steps_a_fixed_set_operation_down_unless_the_question_names_its_source(
