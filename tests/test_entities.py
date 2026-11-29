@@ -954,6 +954,9 @@ async def test_lookup_partial_answer_without_screening_projects_ids_and_requeste
     monkeypatch.setattr(entities, "get_client", lambda fake=fake: fake)
     full = await entities.sugra_entity_lookup(
         anchor="lei", value="5493001KJTIIGC8Y1R12", include=include)
+    # The reference slices are non-empty, so an emptied fixture cannot turn
+    # the reference into an empty value an empty projection would match.
+    assert full["ownership"] and full["adverse_media"]
     assert full["ownership"] == _LOOKUP_RAW["data"]["ownership"]
     assert full["adverse_media"] == _LOOKUP_RAW["data"]["adverse_media"]
     assert full["ids"] == {"id": "sugra-ent:lei:5493001KJTIIGC8Y1R12",
@@ -973,11 +976,10 @@ async def test_lookup_partial_answer_without_screening_projects_ids_and_requeste
                                        "hit_count": 0}, data
         assert result["entity"] == full["entity"], data
         assert result["ids"] == full["ids"], data
-        assert result["disclaimer"] == _LOOKUP_RAW["meta"]["disclaimer"], data
+        assert result["disclaimer"] == full["disclaimer"], data
         assert result["ownership"] == full["ownership"], data
         assert result["adverse_media"] == full["adverse_media"], data
-        assert set(result) == {"entity", "screening", "ids", "disclaimer",
-                               "ownership", "adverse_media", "partial"}, data
+        assert set(result) == set(full) | {"partial"}, data
 
 
 async def test_lookup_with_no_screening_and_no_partial_mark_is_an_error(
