@@ -956,8 +956,11 @@ async def test_lookup_partial_answer_without_screening_projects_ids_and_requeste
         anchor="lei", value="5493001KJTIIGC8Y1R12", include=include)
     # The reference slices are non-empty, so an emptied fixture cannot turn
     # the reference into an empty value an empty projection would match.
-    # The disclaimer is non-empty for the same reason.
-    assert full["ownership"] and full["adverse_media"] and full["disclaimer"]
+    assert full["ownership"] and full["adverse_media"]
+    # The disclaimer is compared with the fixture's own text: the projection
+    # falls back to a non-empty text when the fixture carries none, so a
+    # truthy check would pass on an emptied fixture.
+    assert full["disclaimer"] == _LOOKUP_RAW["meta"]["disclaimer"]
     # The key-set comparison below holds only while the full answer is not
     # marked partial, and the keys of the full answer are pinned outright.
     assert "partial" not in full
@@ -986,6 +989,8 @@ async def test_lookup_partial_answer_without_screening_projects_ids_and_requeste
         assert result["ownership"] == full["ownership"], data
         assert result["adverse_media"] == full["adverse_media"], data
         assert set(result) == set(full) | {"partial"}, data
+        assert set(result) == {"entity", "screening", "ids", "disclaimer",
+                               "ownership", "adverse_media", "partial"}, data
 
 
 async def test_lookup_with_no_screening_and_no_partial_mark_is_an_error(
