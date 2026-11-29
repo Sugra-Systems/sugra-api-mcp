@@ -7,11 +7,13 @@ name: Catalog parity
 # while every check stays green.
 #
 # On DRIFT the `resync` job opens or updates a single resync PR (branch
-# ci/catalog-resync, author Arman Obosyan via the catalog token) and the run
-# ends green with a notice: the PR is the landing path. A run is red only when
-# something is broken - the parity check could not run, the token fetch failed,
-# or the PR could not be opened or updated. Outside main no PR is opened, so
-# drift fails the run there. test.yml on pull_request stays a fail-on-drift
+# ci/catalog-resync, pushed with the catalog token) and the run ends green with
+# a notice: the PR is the landing path. The relevance tests run on the rebuilt
+# catalog first; when they fail nothing is pushed, one issue names the failing
+# tests, and the run ends green with a warning. A run is red only when something
+# is broken - the parity check or the tests could not run, the token fetch
+# failed, or the PR or the issue could not be written. Outside main no PR is
+# opened, so drift fails the run there. test.yml on pull_request stays a fail-on-drift
 # gate and does not open PRs.
 #
 # The catalog token lives in Azure Key Vault. Only the `resync` job can read it:
@@ -77,6 +79,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      # The issue that holds a resync whose relevance tests fail. It is written
+      # with GITHUB_TOKEN: the catalog token covers contents and pull requests.
+      issues: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -112,17 +117,24 @@ jobs:
           az logout
       - name: Open or update a catalog resync PR
         id: pr
+        env:
+          ISSUE_TOKEN: ${{ github.token }}
         run: |
-          token="$(cat "$RUNNER_TEMP/catalog_token")"
+          set -euo pipefail
+          f="$RUNNER_TEMP/catalog_token"
+          token="$(cat "$f")"
+          # Gone before the script runs the relevance tests.
+          rm -f "$f"
           MCP_CATALOG_TOKEN="$token" GH_TOKEN="$token" python scripts/open_catalog_resync.py --pushed-output "$GITHUB_OUTPUT"
       - name: Remove the token file
         if: always()
         run: rm -f "$RUNNER_TEMP/catalog_token"
       # Reached only after the PR step succeeded, so drift ends green. Its pushed
       # output tells a run that opened or updated the PR from one that found the
-      # PR already holding this spec on this main and pushed nothing. The step
-      # writes one or the other whenever it succeeds, so any other value is a
-      # wiring fault and shows as a warning that claims neither.
+      # PR already holding this spec on this main and pushed nothing, and from
+      # one whose relevance tests failed and whose resync an issue now holds.
+      # The step writes one of the three whenever it succeeds, so any other
+      # value is a wiring fault and shows as a warning that claims none.
       - name: Report the drift
         env:
           PUSHED: ${{ steps.pr.outputs.pushed }}
@@ -130,5 +142,6 @@ jobs:
           case "$PUSHED" in
             true) echo "::notice title=Catalog drift::Catalog drifted from the live spec. The resync PR on ci/catalog-resync is opened or updated." ;;
             false) echo "::notice title=Catalog drift::Catalog drifted from the live spec. The resync PR on ci/catalog-resync is already current, nothing pushed." ;;
+            held) echo "::notice title=Catalog drift::Catalog drifted from the live spec. The resync is held by an issue that names the failing relevance tests, nothing pushed." ;;
             *) echo "::warning title=Catalog drift::Catalog drifted from the live spec. The resync step did not report whether it pushed." ;;
           esac

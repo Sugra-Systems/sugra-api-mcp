@@ -154,6 +154,363 @@ def test_pr_body_truncates_long_operation_lists() -> None:
     assert "none" in body  # extra and changed empty
 
 
+# ---- The relevance tests run before the resync is pushed ----
+#
+# A rebuilt catalog that fails the relevance tests is held: nothing is pushed
+# and one issue names the failing tests. The tests below fake git, gh and the
+# test run; json and subprocess are imported where they are used.
+
+_SPEC_URL = "https://sugra.ai/openapi.json"
+_PR_URL = "https://github.com/Sugra-Systems/sugra-api-mcp/pull/600"
+_ISSUE_URL = "https://github.com/Sugra-Systems/sugra-api-mcp/issues/500"
+_CAT_PAT = "pat_catalog"
+_ISSUE_PAT = "ghs_issue"
+_JOB_ENV = {
+    "PATH": "/usr/bin",
+    "MCP_CATALOG_TOKEN": _CAT_PAT,
+    "GITHUB_TOKEN": "ghs_job",
+    "ISSUE_TOKEN": _ISSUE_PAT,
+}
+
+
+def test_failed_tests_reads_the_failed_and_error_lines() -> None:
+    mod = _mod()
+    output = (
+        "....F\n"
+        "=========================== short test summary info ===========================\n"
+        "FAILED tests/test_search_relevance.py::test_euro[EU inflation] - assert False\n"
+        "ERROR tests/test_search_relevance.py::test_setup - RuntimeError: boom\n"
+        "FAILED tests/test_search_relevance.py::test_plain\n"
+        "2 failed, 1 error, 3 passed in 1.00s\n"
+    )
+    assert mod.failed_tests(output) == [
+        "tests/test_search_relevance.py::test_euro[EU inflation]",
+        "tests/test_search_relevance.py::test_setup",
+        "tests/test_search_relevance.py::test_plain",
+    ]
+
+
+def test_the_tests_run_without_any_token() -> None:
+    mod = _mod()
+    env = {
+        **_JOB_ENV,
+        "GH_TOKEN": _CAT_PAT,
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "oidc",
+        "ACTIONS_ID_TOKEN_REQUEST_URL": "https://example.invalid/token",
+        "ACTIONS_RUNTIME_TOKEN": "runtime",
+    }
+    assert mod.tests_env(env) == {"PATH": "/usr/bin"}
+
+
+def test_run_url_needs_every_part() -> None:
+    mod = _mod()
+    env = {
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_REPOSITORY": "Sugra-Systems/sugra-api-mcp",
+        "GITHUB_RUN_ID": "42",
+    }
+    assert mod.run_url(env) == "https://github.com/Sugra-Systems/sugra-api-mcp/actions/runs/42"
+    assert mod.run_url({**env, "GITHUB_RUN_ID": ""}) == ""
+
+
+def test_held_issue_body_names_the_failures_and_the_drift() -> None:
+    mod = _mod()
+    failed = [f"tests/test_search_relevance.py::test_{i:02d}[a `b`]" for i in range(45)]
+    body = mod.held_issue_body(
+        failed=failed,
+        missing=["census_new"],
+        extra=[],
+        changed=["scb_cpi"],
+        spec_url=_SPEC_URL,
+        operation_count=1676,
+        spec_sha256="ab" * 32,
+        built_at="2026-11-29T00:00:00Z",
+        run="https://github.com/Sugra-Systems/sugra-api-mcp/actions/runs/42",
+    )
+    assert body.startswith(mod.HELD_MARKER)
+    assert "### Failing tests (45)" in body
+    assert "- `tests/test_search_relevance.py::test_00[a 'b']`" in body
+    assert "test_39" in body
+    assert "test_40" not in body
+    assert "and 5 more" in body
+    assert "census_new" in body
+    assert "scb_cpi" in body
+    assert "actions/runs/42" in body
+    assert mod.RESYNC_BRANCH in body
+
+
+def _issue(number: int, **overrides) -> dict:
+    mod = _mod()
+    issue = {
+        "number": number,
+        "url": f"https://github.com/Sugra-Systems/sugra-api-mcp/issues/{number}",
+        "title": mod.HELD_TITLE,
+        "body": mod.HELD_MARKER + "\nheld",
+        "author": {"is_bot": True, "login": "app/github-actions"},
+    }
+    issue.update(overrides)
+    return issue
+
+
+def test_pick_held_issue_takes_only_the_issue_the_job_opened() -> None:
+    mod = _mod()
+    stranger = _issue(3, author={"is_bot": False, "login": "someone"})
+    own = _issue(7)
+    assert mod.pick_held_issue([stranger, own]) == own
+    assert mod.pick_held_issue([stranger]) is None
+    assert mod.pick_held_issue([_issue(4, body="held, no marker")]) is None
+    assert mod.pick_held_issue([_issue(5, title="Another title")]) is None
+    assert mod.pick_held_issue([_issue(6, author={"is_bot": True, "login": "app/dependabot"})]) is None
+    assert mod.pick_held_issue([_issue(8, author=None)]) is None
+
+
+def test_require_issue_token() -> None:
+    mod = _mod()
+    with pytest.raises(SystemExit, match="ISSUE_TOKEN"):
+        mod.require_issue_token({"MCP_CATALOG_TOKEN": "pat"})
+    assert mod.require_issue_token({"ISSUE_TOKEN": " ghs "}) == "ghs"
+
+
+@pytest.mark.parametrize(
+    ("code", "stdout", "expected"),
+    [
+        (0, "....\n4 passed in 1.00s\n", []),
+        (
+            1,
+            "F.\nFAILED tests/test_search_relevance.py::test_a[Sweden CPI] - assert\n"
+            "1 failed, 1 passed in 1.00s\n",
+            ["tests/test_search_relevance.py::test_a[Sweden CPI]"],
+        ),
+    ],
+)
+def test_run_resync_tests_returns_the_failing_ids(
+    monkeypatch, tmp_path, code: int, stdout: str, expected: list[str]
+) -> None:
+    import subprocess
+
+    mod = _mod()
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen.update(cmd=cmd, cwd=kwargs["cwd"], env=kwargs["env"])
+        return subprocess.CompletedProcess(cmd, code, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    assert mod.run_resync_tests(tmp_path, _JOB_ENV) == expected
+    assert seen["cmd"][1:3] == ["-m", "pytest"]
+    assert tuple(seen["cmd"][3 : 3 + len(mod.RESYNC_TESTS)]) == mod.RESYNC_TESTS
+    assert seen["cwd"] == tmp_path
+    assert seen["env"] == {"PATH": "/usr/bin"}
+
+
+@pytest.mark.parametrize(
+    ("code", "stdout"),
+    [
+        (2, "ERROR tests/test_search_relevance.py\nInterrupted: 1 error during collection\n"),
+        (1, "1 failed in 1.00s\n"),  # failures it did not name
+        (5, "no tests ran in 0.01s\n"),
+    ],
+)
+def test_a_test_run_that_tested_nothing_fails_the_job(
+    monkeypatch, tmp_path, code: int, stdout: str
+) -> None:
+    import subprocess
+
+    mod = _mod()
+    monkeypatch.setattr(
+        mod.subprocess,
+        "run",
+        lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, code, stdout=stdout, stderr=""),
+    )
+    with pytest.raises(SystemExit, match="could not run"):
+        mod.run_resync_tests(tmp_path, _JOB_ENV)
+
+
+class _FakeResync:
+    """land_resync_pr with git, gh, the rebuild and the test run faked."""
+
+    def __init__(
+        self, mod, monkeypatch, repo_root: Path, *, failed, held=None, open_pr=None, unchanged=False
+    ):
+        import json
+        import subprocess
+
+        self.git: list[list[str]] = []
+        self.gh: list[tuple[list[str], str | None]] = []
+        self.commands: list[list[str]] = []
+        bundle = repo_root / mod.BUNDLE_REL
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text(json.dumps({"endpoints": [{"operation_id": "keep"}]}), encoding="utf-8")
+        new = {
+            "endpoints": [{"operation_id": "keep"}, {"operation_id": "added"}],
+            "endpoint_count": 2,
+            "spec_sha256": "ab" * 32,
+            "built_at": "2026-11-29T00:00:00Z",
+        }
+        monkeypatch.setattr(mod, "rebuild_bundle", lambda root, spec: new)
+        monkeypatch.setattr(mod, "stamp_facts", lambda root, bundle: None)
+        monkeypatch.setattr(mod, "run_resync_tests", lambda root, env: list(failed))
+
+        def fake_git(args, *, cwd, env=None, check=True):
+            self.git.append(args)
+            code = 1 if args[:2] == ["diff", "--cached"] and not unchanged else 0
+            return subprocess.CompletedProcess(["git", *args], code, stdout="", stderr="")
+
+        def fake_gh(args, *, cwd, env, secret):
+            self.gh.append((args, env.get("GH_TOKEN")))
+            if args[:2] == ["issue", "list"]:
+                return json.dumps([held] if held else [])
+            if args[:2] == ["issue", "create"]:
+                return _ISSUE_URL + "\n"
+            return ""
+
+        def fake_run(cmd, **kwargs):
+            self.commands.append(cmd)
+            if cmd[:3] == ["gh", "pr", "list"]:
+                listed = json.dumps([open_pr] if open_pr else [])
+                return subprocess.CompletedProcess(cmd, 0, stdout=listed, stderr="")
+            if cmd[:3] == ["gh", "pr", "create"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout=_PR_URL + "\n", stderr="")
+            raise AssertionError(f"unexpected command {cmd}")
+
+        monkeypatch.setattr(mod, "_git", fake_git)
+        monkeypatch.setattr(mod, "_gh", fake_gh)
+        monkeypatch.setattr(mod.subprocess, "run", fake_run)
+
+    def pushed(self) -> bool:
+        return any("push" in args for args in self.git)
+
+
+def test_a_failing_relevance_run_pushes_nothing_and_opens_one_issue(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    mod = _mod()
+    fake = _FakeResync(mod, monkeypatch, tmp_path, failed=["tests/t.py::test_a[Sweden CPI]"])
+
+    assert mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV) == 0
+
+    assert [args[0] for args in fake.git] == ["fetch", "fetch", "checkout"]
+    assert not fake.pushed()
+    assert fake.commands == []  # no PR listed, opened or edited
+    assert [args[:2] for args, _ in fake.gh] == [["issue", "list"], ["issue", "create"]]
+    assert {token for _, token in fake.gh} == {_ISSUE_PAT}
+    out = capsys.readouterr().out
+    assert "::warning title=Catalog resync held::" in out
+    assert _ISSUE_URL in out
+
+
+def test_a_resync_held_again_rewrites_the_open_issue(monkeypatch, tmp_path) -> None:
+    mod = _mod()
+    fake = _FakeResync(mod, monkeypatch, tmp_path, failed=["tests/t.py::test_a"], held=_issue(9))
+
+    assert mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV) == 0
+
+    assert not fake.pushed()
+    assert [args[:3] for args, _ in fake.gh] == [
+        ["issue", "list", "--repo"],
+        ["issue", "edit", "9"],
+    ]
+
+
+def test_a_passing_run_lands_the_pr_and_closes_the_held_issue(monkeypatch, tmp_path) -> None:
+    mod = _mod()
+    fake = _FakeResync(mod, monkeypatch, tmp_path, failed=[], held=_issue(9))
+
+    assert mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV) == 0
+
+    assert fake.pushed()
+    assert [cmd[:3] for cmd in fake.commands][-1] == ["gh", "pr", "create"]
+    close, token = fake.gh[-1]
+    assert close[:3] == ["issue", "close", "9"]
+    assert _PR_URL in close[-1]
+    assert token == _ISSUE_PAT
+
+
+def test_a_passing_run_on_the_open_prs_spec_pushes_nothing_and_closes_the_held_issue(
+    monkeypatch, tmp_path
+) -> None:
+    mod = _mod()
+    fake = _FakeResync(
+        mod, monkeypatch, tmp_path, failed=[], held=_issue(9), open_pr={"number": 5, "url": _PR_URL}
+    )
+    monkeypatch.setattr(mod, "remote_resync_is_current", lambda *a, **k: True)
+
+    assert mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV) == 0
+
+    assert not fake.pushed()
+    assert [cmd[:3] for cmd in fake.commands] == [["gh", "pr", "list"]]
+    close, token = fake.gh[-1]
+    assert close[:3] == ["issue", "close", "9"]
+    assert _PR_URL in close[-1]
+    assert token == _ISSUE_PAT
+
+
+def test_a_passing_run_with_no_file_change_fails_and_closes_the_held_issue(
+    monkeypatch, tmp_path
+) -> None:
+    mod = _mod()
+    fake = _FakeResync(mod, monkeypatch, tmp_path, failed=[], held=_issue(9), unchanged=True)
+
+    with pytest.raises(SystemExit, match="no file changes"):
+        mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV)
+
+    assert not fake.pushed()
+    assert fake.commands == []
+    close, token = fake.gh[-1]
+    assert close[:3] == ["issue", "close", "9"]
+    assert "nothing is left to resync" in close[-1]
+    assert token == _ISSUE_PAT
+
+
+def test_a_passing_run_with_no_held_issue_closes_nothing(monkeypatch, tmp_path) -> None:
+    mod = _mod()
+    fake = _FakeResync(mod, monkeypatch, tmp_path, failed=[])
+
+    assert mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV) == 0
+
+    assert fake.pushed()
+    assert [args[:2] for args, _ in fake.gh] == [["issue", "list"]]
+
+
+def test_land_resync_pr_refuses_without_an_issue_token_before_any_git(
+    monkeypatch, tmp_path
+) -> None:
+    mod = _mod()
+    fake = _FakeResync(mod, monkeypatch, tmp_path, failed=[])
+    env = {name: value for name, value in _JOB_ENV.items() if name != "ISSUE_TOKEN"}
+
+    with pytest.raises(SystemExit, match="ISSUE_TOKEN"):
+        mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=env)
+    assert fake.git == []
+
+
+def test_the_held_issue_is_looked_up_among_every_open_issue_of_the_bot(
+    monkeypatch, tmp_path
+) -> None:
+    """The list is filtered by the bot's login on the server and read whole: a
+    list that reaches its limit may hide the held issue, and refuses."""
+    import json
+
+    mod = _mod()
+    calls: list[list[str]] = []
+    listed: list[dict] = [_issue(9)]
+
+    def fake_gh(args, *, cwd, env, secret):
+        calls.append(args)
+        return json.dumps(listed)
+
+    monkeypatch.setattr(mod, "_gh", fake_gh)
+
+    assert mod.find_held_issue(tmp_path, {}, _ISSUE_PAT)["number"] == 9
+    args = calls[0]
+    assert args[args.index("--author") + 1] == "github-actions[bot]"
+    assert args[args.index("--limit") + 1] == str(mod.HELD_LIST_LIMIT)
+
+    listed[:] = [_issue(n, title=f"other {n}") for n in range(mod.HELD_LIST_LIMIT)]
+    with pytest.raises(SystemExit, match="list limit"):
+        mod.find_held_issue(tmp_path, {}, _ISSUE_PAT)
+
+
 def test_require_catalog_token_refuses_github_token_alone() -> None:
     mod = _mod()
     with pytest.raises(SystemExit, match="MCP_CATALOG_TOKEN"):
@@ -300,7 +657,6 @@ def test_the_real_builder_stamps_the_top_level_spec_sha256_the_skip_reads(
 
 # GITHUB_OUTPUT already exists and may hold earlier outputs when the step runs.
 _EARLIER = "earlier=kept\n"
-_PR_URL = "https://github.com/Sugra-Systems/sugra-api-mcp/pull/9"
 
 
 def _land(
@@ -311,11 +667,12 @@ def _land(
     open_prs: list[dict],
     current: bool,
     push_rc: int = 0,
+    failed: tuple[str, ...] = (),
     pushed_output: Path | None,
 ) -> tuple[list[list[str]], list[list[str]]]:
-    """Run land_resync_pr with git, the builder and gh replaced by fakes.
+    """Run land_resync_pr with git, the builder, the test run and gh replaced by fakes.
 
-    Returns the git argument lists and the gh commands it ran.
+    Returns the git argument lists and the gh PR commands it ran.
     """
     bundle = tmp_path / mod.BUNDLE_REL
     bundle.parent.mkdir(parents=True)
@@ -342,6 +699,9 @@ def _land(
         gh_calls.append(list(cmd))
         return subprocess.CompletedProcess(cmd, 0, _PR_URL + "\n", "")
 
+    def fake_gh(args, *, cwd, env, secret):
+        return _ISSUE_URL + "\n" if args[:2] == ["issue", "create"] else "[]"
+
     rebuilt = {
         "endpoints": [],
         "endpoint_count": 0,
@@ -354,12 +714,14 @@ def _land(
     monkeypatch.setattr(mod, "_open_resync_prs", lambda root, env, token: open_prs)
     monkeypatch.setattr(mod, "remote_resync_is_current", lambda *a, **k: current)
     monkeypatch.setattr(mod, "subprocess", SimpleNamespace(run=fake_run))
+    monkeypatch.setattr(mod, "run_resync_tests", lambda root, env: list(failed))
+    monkeypatch.setattr(mod, "_gh", fake_gh)
 
     mod.land_resync_pr(
         repo_root=tmp_path,
         spec="https://sugra.ai/openapi.json",
         token="pat",
-        env={},
+        env={"ISSUE_TOKEN": _ISSUE_PAT},
         pushed_output=pushed_output,
     )
     return git_calls, gh_calls
@@ -421,6 +783,20 @@ def test_a_run_that_opens_the_pr_reports_pushed_true(
     assert len(_pushes(git_calls)) == 1
     assert [cmd[:3] for cmd in gh_calls] == [["gh", "pr", "create"]]
     assert output.read_text(encoding="utf-8") == _EARLIER + "pushed=true\n"
+
+
+def test_a_held_run_reports_pushed_held(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _mod()
+    output = _output(tmp_path)
+
+    git_calls, gh_calls = _land(
+        mod, monkeypatch, tmp_path, open_prs=[{"number": 9, "url": _PR_URL}],
+        current=False, failed=("tests/t.py::test_a",), pushed_output=output,
+    )
+
+    assert _pushes(git_calls) == []
+    assert gh_calls == []
+    assert output.read_text(encoding="utf-8") == _EARLIER + "pushed=held\n"
 
 
 def test_a_failed_push_reports_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
