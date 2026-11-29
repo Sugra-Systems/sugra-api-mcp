@@ -959,8 +959,13 @@ async def test_lookup_partial_answer_without_screening_projects_ids_and_requeste
     assert full["ownership"] and full["adverse_media"]
     # The disclaimer is compared with the fixture's own text: the projection
     # falls back to a non-empty text when the fixture carries none, so a
-    # truthy check would pass on an emptied fixture.
-    assert full["disclaimer"] == _LOOKUP_RAW["meta"]["disclaimer"]
+    # truthy check would pass on an emptied fixture. The fixture's text is
+    # asserted non-empty and different from the fallback first, so the
+    # equality cannot be met by the fallback.
+    fixture_disclaimer = _LOOKUP_RAW["meta"]["disclaimer"]
+    assert fixture_disclaimer
+    assert fixture_disclaimer != entities._FALLBACK_DISCLAIMER
+    assert full["disclaimer"] == fixture_disclaimer
     # The key-set comparison below holds only while the full answer is not
     # marked partial, and the keys of the full answer are pinned outright.
     assert "partial" not in full
