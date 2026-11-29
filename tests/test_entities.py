@@ -956,7 +956,13 @@ async def test_lookup_partial_answer_without_screening_projects_ids_and_requeste
         anchor="lei", value="5493001KJTIIGC8Y1R12", include=include)
     # The reference slices are non-empty, so an emptied fixture cannot turn
     # the reference into an empty value an empty projection would match.
-    assert full["ownership"] and full["adverse_media"]
+    # The disclaimer is non-empty for the same reason.
+    assert full["ownership"] and full["adverse_media"] and full["disclaimer"]
+    # The key-set comparison below holds only while the full answer is not
+    # marked partial, and the keys of the full answer are pinned outright.
+    assert "partial" not in full
+    assert set(full) == {"entity", "screening", "ids", "disclaimer",
+                         "ownership", "adverse_media"}
     assert full["ownership"] == _LOOKUP_RAW["data"]["ownership"]
     assert full["adverse_media"] == _LOOKUP_RAW["data"]["adverse_media"]
     assert full["ids"] == {"id": "sugra-ent:lei:5493001KJTIIGC8Y1R12",
