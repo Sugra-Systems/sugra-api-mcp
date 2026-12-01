@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-11-29T21:18:38Z",
+  "built_at": "2026-12-01T08:53:56Z",
   "endpoint_count": 1670,
   "endpoints": [
     {
@@ -19383,7 +19383,7 @@
       "toolset": "macro"
     },
     {
-      "description": "Sugra Macro: every macro indicator row for one country, section by section, each with its latest value, previous value, change, change percent, highest, lowest, unit, reference period and producer. The country is a slug such as united-states; ISO country codes are not accepted, and a country Sugra Macro holds no indicator detail for is a 404, even when the countries-overview summary has a row for it. The optional Related parameter keeps only the rows whose indicator name contains the given text, case-insensitive. Served for united-states, germany and china; any other country is a 404. Built from official statistics only: each row's Producer names the national statistics office or agency, central bank, intergovernmental body (OECD, IMF, World Bank, BIS) or university that publishes it. Last and Previous are the two newest observations, Change and ChangePercent the change between them, Highest and Lowest the range over the five years up to Last within the history Sugra reads for the series (for a daily series its newest 1000 observations, about four years), and Reference the period of Last. A row whose producer has published nothing recent enough is left out. Sugra holds each series it reads for 6 to 24 hours, so a row read on a rebuild trails the series it is read from by up to 24 hours plus the time since that rebuild began. A section's rows are rebuilt on the first request that comes at least 5 minutes after the rebuild that assembled them ended and, when every series of the section was read and had something recent enough, at least 60 minutes after that rebuild began; and sooner, on the first request that finds every held row's last successful read 7 days old or more. That request, and any that comes while the rebuild runs, waits up to 25 seconds for it and otherwise carries, for each row, the one held from before or, when none is held, the one read so far. A series that cannot be read on a rebuild keeps its row from its last successful read for up to 7 days. When no row can be read and none is held from earlier, the answer is a 503 country_indicators_unavailable.",
+      "description": "Sugra Macro: every macro indicator row for one country, section by section, each with its latest value, previous value, change, change percent, highest, lowest, unit, reference period and producer. The country is a slug such as united-states; ISO country codes are not accepted, and a country Sugra Macro holds no indicator detail for is a 404, even when the countries-overview summary has a row for it. The optional Related parameter keeps only the rows whose indicator name contains the given text, case-insensitive. Served for each country countries-overview lists, except the euro area; others are a 404. Built from official statistics only: each row's Producer names the national statistics office or agency, central bank, intergovernmental body (OECD, IMF, World Bank, BIS), the European Commission or the university that publishes it. Last is the newest observation and Reference its period; Previous is the one before, Change and ChangePercent the change between them, all three null when a row has one observation. Highest and Lowest span at most the five years up to Last (for a daily series its newest 1000 observations, about four years). A row whose producer has published nothing recent enough is left out. A row can be about a day behind its source; when a source cannot be read, Sugra keeps its last row for up to 7 days. A 503 country_indicators_unavailable means the rows are not available right now; try again later.",
       "method": "GET",
       "operation_id": "economics_country_overview",
       "parameters": [
@@ -19435,7 +19435,7 @@
       "toolset": "macro"
     },
     {
-      "description": "Sugra Macro: the indicator rows of one report section for one country, each with its latest value, previous value, change, change percent, highest, lowest, unit, reference period and producer. The section is one of gdp, labour, prices, health, money, trade, government, business, consumer or housing (any other value is a 400); a section the country has no official rows in is a 404. The country is a slug such as united-states; ISO country codes are not accepted. The optional Related parameter keeps only the rows whose indicator name contains the given text, case-insensitive. Served for united-states, germany and china; any other country is a 404. Built from official statistics only: each row's Producer names the national statistics office or agency, central bank, intergovernmental body (OECD, IMF, World Bank, BIS) or university that publishes it. Last and Previous are the two newest observations, Change and ChangePercent the change between them, Highest and Lowest the range over the five years up to Last within the history Sugra reads for the series (for a daily series its newest 1000 observations, about four years), and Reference the period of Last. A row whose producer has published nothing recent enough is left out. Sugra holds each series it reads for 6 to 24 hours, so a row read on a rebuild trails the series it is read from by up to 24 hours plus the time since that rebuild began. A section's rows are rebuilt on the first request that comes at least 5 minutes after the rebuild that assembled them ended and, when every series of the section was read and had something recent enough, at least 60 minutes after that rebuild began; and sooner, on the first request that finds every held row's last successful read 7 days old or more. That request, and any that comes while the rebuild runs, waits up to 25 seconds for it and otherwise carries, for each row, the one held from before or, when none is held, the one read so far. A series that cannot be read on a rebuild keeps its row from its last successful read for up to 7 days. When no row can be read and none is held from earlier, the answer is a 503 country_indicators_unavailable.",
+      "description": "Sugra Macro: the indicator rows of one report section for one country, each with its latest value, previous value, change, change percent, highest, lowest, unit, reference period and producer. The section is one of gdp, labour, prices, health, money, trade, government, business, consumer or housing (any other value is a 400); a section the country has no official rows in is a 404. The country is a slug such as united-states; ISO country codes are not accepted. The optional Related parameter keeps only the rows whose indicator name contains the given text, case-insensitive. Served for each country countries-overview lists, except the euro area; others are a 404. Built from official statistics only: each row's Producer names the national statistics office or agency, central bank, intergovernmental body (OECD, IMF, World Bank, BIS), the European Commission or the university that publishes it. Last is the newest observation and Reference its period; Previous is the one before, Change and ChangePercent the change between them, all three null when a row has one observation. Highest and Lowest span at most the five years up to Last (for a daily series its newest 1000 observations, about four years). A row whose producer has published nothing recent enough is left out. A row can be about a day behind its source; when a source cannot be read, Sugra keeps its last row for up to 7 days. A 503 country_indicators_unavailable means the rows are not available right now; try again later.",
       "method": "GET",
       "operation_id": "economics_country_section",
       "parameters": [
@@ -20728,7 +20728,7 @@
       "toolset": "entity_screening"
     },
     {
-      "description": "Checks a company name against the company register of one US state, read from the state's own published register. Colorado is covered, read live from the Colorado Department of State's open dataset Business Entities in Colorado (data.colorado.gov, public domain). `registered` is true when the register holds a company of this name in any status, with each match's status, entity type, place of formation, formation date and register record. `registered` is null otherwise: when the state's register is not covered (`coverage` not_covered: not checked, never not found), when the register search found no company under this name (the register can hold a name in a form the search does not match), or when the register could not be read to its end (too many names could match; see `note`). A register that cannot be read in time is an error answer (504, 502 or 503 with the reason). Names match exactly, then with legal designators (LLC, Inc., Corporation and the like) and a leading The and punctuation set aside. A name the search does not match answers `registered: null`: check the spelling. For Colorado that answer also lists `candidates`: names in a daily copy of the register, dated `as_of`, that are the name sent or one character away from it. `stale_copy` is true when the register data in the copy carries an update date more than 7 days old: the state has not updated its register in that time or the copy has not caught up, and the flag does not say which. A candidate is not a match and never makes `registered` true. A found answer, or one that could not be read to its end, is kept for up to six hours per state and normalised name; a name not found is read again each time. This route does not consult GLEIF: a company without an LEI is found here when its state register holds it.",
+      "description": "Checks a company name against the company register of one US state, read from the state's own published register. Colorado and Florida are covered: Colorado read live from the Colorado Department of State's open dataset Business Entities in Colorado (data.colorado.gov, public domain), Florida from a daily copy of the Florida Department of State's corporate data files. `registered` is true when the register holds a company of this name in any status, with each match's status, entity type, place of formation, formation date and register record. `registered` is false only for Colorado, when neither the live search nor the whole daily copy of the register, dated `as_of` and not stale, holds a company under this name in any capitalisation or accent form; a company registered after `as_of` may not show yet. `registered` is null otherwise: when the state's register is not covered (`coverage` not_covered: not checked, never not found), when the register search found no company under this name without that check (the register can hold a name in a form the search does not match; see `note`), or when the register could not be read to its end (too many names could match; see `note`). A register that cannot be read in time, or a Florida copy that cannot be read, is an error answer (504, 502 or 503 with the reason). Names match exactly, then with legal designators (LLC, Inc., Corporation and the like) and a leading The and punctuation set aside. A name the search does not match answers `registered: null`, or false as above: check the spelling. For Colorado and Florida that answer also lists `candidates`: names in a daily copy of the register, dated `as_of`, that are the name sent or one character away from it. Every Florida answer carries `as_of` and `stale_copy`, found or not. `stale_copy` is true when the register data in the copy carries an update date more than 7 days old: the state has not updated its register in that time or the copy has not caught up, and the flag does not say which. A candidate is not a match and never makes `registered` true. A found answer is kept for up to six hours; a name not found is read again on each request. This route does not consult GLEIF: a company without an LEI is found here when its state register holds it.",
       "method": "GET",
       "operation_id": "entity_us_verify",
       "parameters": [
@@ -29352,7 +29352,7 @@
       "toolset": "hedge_fund_intelligence"
     },
     {
-      "description": "Federal Reserve G.17 statistical release (monthly, mid-month). Headline industrial production indexes (total, manufacturing, mining, utilities) and capacity utilization (total industry and manufacturing). Market groups, durable/nondurable breakdowns, high-tech and full capacity indexes are out of scope. Data drawn live from FRED with 6-hour cache.",
+      "description": "Federal Reserve G.17 statistical release (monthly, mid-month). Headline industrial production indexes (total, manufacturing, mining, utilities) and capacity utilization (total industry and manufacturing). Market groups, durable/nondurable breakdowns, high-tech and full capacity indexes are out of scope. Data from FRED.",
       "method": "GET",
       "operation_id": "fed_g17",
       "parameters": [
@@ -29397,7 +29397,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Federal Reserve G.19 statistical release (monthly, around the fifth business day). Total consumer credit outstanding and its breakdown into revolving and non-revolving, plus sub-components for student loans and motor vehicle loans. Interest-rate detail from the G.19 release is deferred to a future /fed/g19/rates endpoint; Z.1 flow-of-funds cross-links (BOGZ1) are excluded as out of scope. Data drawn live from FRED with 6-hour cache.",
+      "description": "Federal Reserve G.19 statistical release (monthly, around the fifth business day). Total consumer credit outstanding and its breakdown into revolving and non-revolving, plus sub-components for student loans and motor vehicle loans. Interest-rate detail from the G.19 release is deferred to a future /fed/g19/rates endpoint; Z.1 flow-of-funds cross-links (BOGZ1) are excluded as out of scope. Data from FRED.",
       "method": "GET",
       "operation_id": "fed_g19",
       "parameters": [
@@ -29442,7 +29442,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Federal Reserve G.20 statistical release (Finance Companies - Owned and Managed Receivables; monthly). Total receivables held by finance companies and their breakdown into business, consumer, and real estate receivables. IMPORTANT: these are percent-change-at-annual-rate variants, NOT dollar levels - the corresponding level series do not exist on FRED, so this endpoint reports the rate of change of the receivables stock, not the stock itself. Data drawn live from FRED with 6-hour cache.",
+      "description": "Federal Reserve G.20 statistical release (Finance Companies - Owned and Managed Receivables; monthly). Total receivables held by finance companies and their breakdown into business, consumer, and real estate receivables. IMPORTANT: these are percent-change-at-annual-rate variants, NOT dollar levels - the corresponding level series do not exist on FRED, so this endpoint reports the rate of change of the receivables stock, not the stock itself. Data from FRED.",
       "method": "GET",
       "operation_id": "fed_g20",
       "parameters": [
@@ -29487,7 +29487,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Federal Reserve H.3 statistical release (weekly Thursday). Reserve balances, borrowings, and total reserves of depository institutions. Post-2020 reserve-requirement reduction to zero retired several legacy series; discontinued series are available via include_discontinued=true. Data drawn live from FRED with 1-hour cache.",
+      "description": "Federal Reserve H.3 statistical release (weekly Thursday). Reserve balances, borrowings, and total reserves of depository institutions. Post-2020 reserve-requirement reduction to zero retired several legacy series; discontinued series are available via include_discontinued=true. Data from FRED.",
       "method": "GET",
       "operation_id": "fed_h3",
       "parameters": [
@@ -29532,7 +29532,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Federal Reserve H.4.1 statistical release (weekly Wednesday/Thursday). Headline balance-sheet lines: assets (Treasuries, MBS, agency, loans, liquidity swaps), liabilities (reverse repo, Treasury general account, currency, foreign deposits), and capital. Subset of the full H.4.1 (hundreds of granular lines). Data drawn live from FRED with 1-hour cache.",
+      "description": "Federal Reserve H.4.1 statistical release (weekly Wednesday/Thursday). Headline balance-sheet lines: assets (Treasuries, MBS, agency, loans, liquidity swaps), liabilities (reverse repo, Treasury general account, currency, foreign deposits), and capital. Subset of the full H.4.1 (hundreds of granular lines). Data from FRED.",
       "method": "GET",
       "operation_id": "fed_h41",
       "parameters": [
@@ -29577,7 +29577,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Federal Reserve H.6 statistical release (monthly; the weekly H.6 release was discontinued in the Feb-2021 redefinition, money stock is reported monthly since). M1 and M2 money stock plus their components: currency (CURRSL), demand deposits, other liquid deposits (MDLM), small-denomination time deposits, retail money funds, institutional money funds. Velocity series (M1V, M2V) are FRED-derived and NOT part of the official H.6 release - excluded here. Pre-2021 SAVINGSL and OCDSL (other checkable deposits) were folded into other liquid deposits (MDLM) and are exposed as release_status=superseded via include_discontinued. Data drawn live from FRED with 6-hour cache.",
+      "description": "Federal Reserve H.6 statistical release (monthly; the weekly H.6 release was discontinued in the Feb-2021 redefinition, money stock is reported monthly since). M1 and M2 money stock plus their components: currency (CURRSL), demand deposits, other liquid deposits (MDLM), small-denomination time deposits, retail money funds, institutional money funds. Velocity series (M1V, M2V) are FRED-derived and NOT part of the official H.6 release - excluded here. Pre-2021 SAVINGSL and OCDSL (other checkable deposits) were folded into other liquid deposits (MDLM) and are exposed as release_status=superseded via include_discontinued. Data from FRED.",
       "method": "GET",
       "operation_id": "fed_h6",
       "parameters": [
@@ -29622,7 +29622,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Federal Reserve H.8 statistical release (weekly Friday). Headline balance sheet for ALL commercial banks: total assets and liabilities, U.S. government securities, business loans, real estate loans, consumer loans, cash, deposits, large time deposits, borrowings, and residual. Domestic-vs-foreign and large-vs-small bank splits are out of scope for this endpoint. Data drawn live from FRED with 1-hour cache.",
+      "description": "Federal Reserve H.8 statistical release (weekly Friday). Headline balance sheet for ALL commercial banks: total assets and liabilities, Treasury and agency securities, business loans, real estate loans, consumer loans, all other loans and leases, cash, deposits, large time deposits, borrowings, and residual. Domestic-vs-foreign and large-vs-small bank splits are out of scope for this endpoint. Data from FRED.",
       "method": "GET",
       "operation_id": "fed_h8",
       "parameters": [
@@ -99310,5 +99310,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "ffd097b7815fed06164477507a1fb0fcfc23c085fcba39c91a07a3ca9539ec19"
+  "spec_sha256": "ecd53d88a1b2d96da3cb692c1137d6527b2ee13b4d168776c723726eb52a3f5c"
 }
