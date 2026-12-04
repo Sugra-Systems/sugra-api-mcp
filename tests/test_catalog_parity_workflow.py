@@ -10,10 +10,13 @@ tests pin both paths: the checker's output contract and the workflow wiring.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from sugra_api_mcp.catalog.builder import build_catalog_from_openapi
@@ -25,6 +28,11 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "catalog-parity.yml"
 
 # GITHUB_OUTPUT already exists and may hold earlier outputs when the step runs.
 EARLIER = "earlier=kept\n"
+
+# The bash a runner step runs in. On Windows the System32 bash is the WSL
+# launcher, a different system, so the step tests skip there.
+BASH = shutil.which("bash")
+NO_BASH = BASH is None or "system32" in BASH.lower()
 
 
 def _fixture_spec() -> dict:
@@ -135,5 +143,58 @@ def test_the_resync_job_ends_green_with_a_notice_after_the_pr() -> None:
     # The notice is the last step, after the PR step, with no `if`: it runs
     # only when every earlier step succeeded.
     assert names.index("Open or update a catalog resync PR") < len(steps) - 1
-    assert steps[-1]["run"].startswith('echo "::notice title=Catalog drift::')
+    assert "::notice title=Catalog drift::" in steps[-1]["run"]
     assert "if" not in steps[-1]
+
+
+def _resync_steps() -> tuple[dict, dict]:
+    steps = _jobs()["resync"]["steps"]
+    pr = next(s for s in steps if s.get("name") == "Open or update a catalog resync PR")
+    return pr, steps[-1]
+
+
+def test_the_pr_step_reports_whether_it_pushed() -> None:
+    pr, notice = _resync_steps()
+
+    assert pr["id"] == "pr"
+    assert 'python scripts/open_catalog_resync.py --pushed-output "$GITHUB_OUTPUT"' in pr["run"]
+    assert notice["env"]["PUSHED"] == "${{ steps.pr.outputs.pushed }}"
+
+
+def _notice_for(pushed: str) -> str:
+    """Run the notice step's script as the runner does, with PUSHED set."""
+    _, notice = _resync_steps()
+    env = {**os.environ, "PUSHED": pushed}
+    done = subprocess.run(
+        [str(BASH), "-e", "-c", notice["run"]], capture_output=True, text=True, env=env, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout
+
+
+@pytest.mark.skipif(NO_BASH, reason="no runner bash here")
+def test_a_pushed_run_says_the_pr_is_opened_or_updated() -> None:
+    out = _notice_for("true")
+
+    assert out.startswith("::notice title=Catalog drift::")
+    assert "is opened or updated" in out
+    assert "nothing pushed" not in out
+
+
+@pytest.mark.skipif(NO_BASH, reason="no runner bash here")
+def test_a_skipped_run_says_nothing_was_pushed() -> None:
+    out = _notice_for("false")
+
+    assert out.startswith("::notice title=Catalog drift::")
+    assert "already current, nothing pushed" in out
+    assert "opened or updated" not in out
+
+
+@pytest.mark.skipif(NO_BASH, reason="no runner bash here")
+@pytest.mark.parametrize("pushed", ["", "yes"])
+def test_a_run_without_a_pushed_output_claims_neither(pushed: str) -> None:
+    out = _notice_for(pushed)
+
+    assert out.startswith("::warning title=Catalog drift::")
+    assert "opened or updated" not in out
+    assert "nothing pushed" not in out

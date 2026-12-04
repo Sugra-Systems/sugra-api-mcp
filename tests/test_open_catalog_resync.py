@@ -2,24 +2,30 @@
 
 These tests pin the pure functions in scripts/open_catalog_resync.py: FACTS
 stamp surgery, drift lists, PR body contract (no Closes board item, no agent
-identity), the token refusal, and the skip of a push that would only move
-built_at. GitHub is not exercised here; one test reads a local git repository.
+identity), the token refusal, the skip of a push that would only move
+built_at, and the pushed=true|false output the workflow's notice reads. GitHub
+is not exercised here; one test reads a local git repository.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import importlib.util
 import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "open_catalog_resync.py"
+BUILDER = REPO_ROOT / "scripts" / "build_endpoint_catalog.py"
+SPEC_FIXTURE = Path(__file__).parent / "fixtures" / "openapi_minimal.json"
 
 _FACTS = """## Catalog scale
 
@@ -263,3 +269,198 @@ def test_remote_resync_is_current_reads_origin_branch_and_bundle(tmp_path: Path)
     git("commit", "-q", "--allow-empty", "-m", "main moves on")
     moved = git("rev-parse", "HEAD")
     assert not mod.remote_resync_is_current(tmp_path, env, main_sha=moved, spec_sha256=_SPEC)
+
+
+def test_the_real_builder_stamps_the_top_level_spec_sha256_the_skip_reads(
+    tmp_path: Path,
+) -> None:
+    """The skip compares a top-level spec_sha256. The bundle here comes from the
+    real builder, not from a hand-built shape, so a move of that field inside the
+    bundle fails this test instead of silently turning the skip off."""
+    mod = _mod()
+    output = tmp_path / "endpoints.json"
+    built = subprocess.run(
+        [sys.executable, str(BUILDER), "--source", str(SPEC_FIXTURE), "--output", str(output)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+
+    spec_sha256 = hashlib.sha256(SPEC_FIXTURE.read_bytes()).hexdigest()
+    bundle_bytes = output.read_bytes()
+    assert json.loads(bundle_bytes)["spec_sha256"] == spec_sha256
+    assert mod.resync_branch_is_current(
+        raw_commit=_raw_commit(_MAIN),
+        bundle_bytes=bundle_bytes,
+        main_sha=_MAIN,
+        spec_sha256=spec_sha256,
+    )
+
+
+# GITHUB_OUTPUT already exists and may hold earlier outputs when the step runs.
+_EARLIER = "earlier=kept\n"
+_PR_URL = "https://github.com/Sugra-Systems/sugra-api-mcp/pull/9"
+
+
+def _land(
+    mod,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    open_prs: list[dict],
+    current: bool,
+    push_rc: int = 0,
+    pushed_output: Path | None,
+) -> tuple[list[list[str]], list[list[str]]]:
+    """Run land_resync_pr with git, the builder and gh replaced by fakes.
+
+    Returns the git argument lists and the gh commands it ran.
+    """
+    bundle = tmp_path / mod.BUNDLE_REL
+    bundle.parent.mkdir(parents=True)
+    bundle.write_text(json.dumps({"endpoints": []}), encoding="utf-8")
+    git_calls: list[list[str]] = []
+    gh_calls: list[list[str]] = []
+
+    def fake_git(args, *, cwd, env=None, check=True):
+        git_calls.append(list(args))
+        out, rc = "", 0
+        if args[:2] == ["diff", "--cached"]:
+            rc = 1  # the rebuild changed files
+        elif args[0] == "rev-parse":
+            out = _MAIN + "\n"
+        elif args[0] == "ls-remote":
+            out = f"{'4' * 40}\trefs/heads/{mod.RESYNC_BRANCH}\n"
+        elif "push" in args:
+            rc = push_rc
+        if check and rc != 0:
+            raise SystemExit(f"FAIL: git {' '.join(args)} exited {rc}")
+        return subprocess.CompletedProcess(["git", *args], rc, out, "")
+
+    def fake_run(cmd, **kwargs):
+        gh_calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, _PR_URL + "\n", "")
+
+    rebuilt = {
+        "endpoints": [],
+        "endpoint_count": 0,
+        "spec_sha256": _SPEC,
+        "built_at": "2026-01-01T00:00:00Z",
+    }
+    monkeypatch.setattr(mod, "_git", fake_git)
+    monkeypatch.setattr(mod, "rebuild_bundle", lambda root, spec: rebuilt)
+    monkeypatch.setattr(mod, "stamp_facts", lambda root, bundle: None)
+    monkeypatch.setattr(mod, "_open_resync_prs", lambda root, env, token: open_prs)
+    monkeypatch.setattr(mod, "remote_resync_is_current", lambda *a, **k: current)
+    monkeypatch.setattr(mod, "subprocess", SimpleNamespace(run=fake_run))
+
+    mod.land_resync_pr(
+        repo_root=tmp_path,
+        spec="https://sugra.ai/openapi.json",
+        token="pat",
+        env={},
+        pushed_output=pushed_output,
+    )
+    return git_calls, gh_calls
+
+
+def _output(tmp_path: Path) -> Path:
+    output = tmp_path / "github_output"
+    output.write_text(_EARLIER, encoding="utf-8")
+    return output
+
+
+def _pushes(git_calls: list[list[str]]) -> list[list[str]]:
+    return [args for args in git_calls if "push" in args]
+
+
+def test_a_run_that_skips_the_push_reports_pushed_false(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mod = _mod()
+    output = _output(tmp_path)
+
+    git_calls, gh_calls = _land(
+        mod, monkeypatch, tmp_path, open_prs=[{"number": 9, "url": _PR_URL}],
+        current=True, pushed_output=output,
+    )
+
+    assert "nothing pushed" in capsys.readouterr().out
+    assert _pushes(git_calls) == []
+    assert gh_calls == []
+    assert output.read_text(encoding="utf-8") == _EARLIER + "pushed=false\n"
+
+
+def test_a_run_that_updates_the_pr_reports_pushed_true(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mod = _mod()
+    output = _output(tmp_path)
+
+    git_calls, gh_calls = _land(
+        mod, monkeypatch, tmp_path, open_prs=[{"number": 9, "url": _PR_URL}],
+        current=False, pushed_output=output,
+    )
+
+    assert len(_pushes(git_calls)) == 1
+    assert [cmd[:3] for cmd in gh_calls] == [["gh", "pr", "edit"]]
+    assert output.read_text(encoding="utf-8") == _EARLIER + "pushed=true\n"
+
+
+def test_a_run_that_opens_the_pr_reports_pushed_true(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mod = _mod()
+    output = _output(tmp_path)
+
+    git_calls, gh_calls = _land(
+        mod, monkeypatch, tmp_path, open_prs=[], current=True, pushed_output=output,
+    )
+
+    assert len(_pushes(git_calls)) == 1
+    assert [cmd[:3] for cmd in gh_calls] == [["gh", "pr", "create"]]
+    assert output.read_text(encoding="utf-8") == _EARLIER + "pushed=true\n"
+
+
+def test_a_failed_push_reports_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _mod()
+    output = _output(tmp_path)
+
+    with pytest.raises(SystemExit, match="git push"):
+        _land(
+            mod, monkeypatch, tmp_path, open_prs=[{"number": 9, "url": _PR_URL}],
+            current=False, push_rc=1, pushed_output=output,
+        )
+
+    assert output.read_text(encoding="utf-8") == _EARLIER
+
+
+def test_without_an_output_file_the_run_writes_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mod = _mod()
+
+    _land(
+        mod, monkeypatch, tmp_path, open_prs=[{"number": 9, "url": _PR_URL}],
+        current=True, pushed_output=None,
+    )
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == [mod.BUNDLE_REL.parts[0]]
+
+
+def test_main_passes_the_pushed_output_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mod = _mod()
+    seen: dict = {}
+    monkeypatch.setenv("MCP_CATALOG_TOKEN", "pat")
+    monkeypatch.setattr(mod, "land_resync_pr", lambda **kwargs: seen.update(kwargs) or 0)
+    output = tmp_path / "github_output"
+
+    assert mod.main(["--repo-root", str(tmp_path), "--pushed-output", str(output)]) == 0
+    assert seen["pushed_output"] == output
+
+    seen.clear()
+    assert mod.main(["--repo-root", str(tmp_path)]) == 0
+    assert seen["pushed_output"] is None

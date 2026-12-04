@@ -10,7 +10,8 @@ Public-repo rules (load-bearing):
   from origin/main, so there is exactly one resync PR). A run whose rebuild
   holds the same spec on the same main as the open PR's branch pushes nothing:
   the API dispatches on every deploy, and a push that only moves `built_at`
-  reruns the PR's Test matrix on an unchanged tree.
+  reruns the PR's Test matrix on an unchanged tree. That branch is read as the
+  `git fetch origin ci/catalog-resync` at the start of the run left it.
 - Commit author and committer are Arman Obosyan. github-actions[bot] cannot
   author this: a bot push does not trigger workflows, so Test would never
   run on the PR.
@@ -22,6 +23,11 @@ on sugra-api-mcp). GITHUB_TOKEN is refused.
 
   python scripts/open_catalog_resync.py            # rebuild, commit, push, PR
   python scripts/open_catalog_resync.py --no-git   # rebuild + FACTS stamp only
+
+With --pushed-output FILE (catalog-parity.yml passes $GITHUB_OUTPUT) a run that
+ends well appends pushed=true when it pushed and opened or updated the PR, or
+pushed=false when the PR already held this spec on this main. A run that fails
+appends nothing.
 """
 
 from __future__ import annotations
@@ -315,6 +321,13 @@ def remote_resync_is_current(
     )
 
 
+def record_pushed(path: Path | None, pushed: bool) -> None:
+    """Append pushed=true|false to a workflow output file, when one was given."""
+    if path is not None:
+        with path.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(f"pushed={'true' if pushed else 'false'}\n")
+
+
 def _open_resync_prs(repo_root: Path, git_env: dict[str, str], token: str) -> list[dict]:
     listed = subprocess.run(
         [
@@ -350,6 +363,7 @@ def land_resync_pr(
     spec: str,
     token: str,
     env: Mapping[str, str],
+    pushed_output: Path | None = None,
 ) -> int:
     bundle_path = repo_root / BUNDLE_REL
     git_env = _author_env(env)
@@ -394,6 +408,7 @@ def land_resync_pr(
             f"Resync PR {open_prs[0]['url']} already holds spec_sha256 "
             f"{spec_sha256[:12]}... on main {main_sha[:12]}; nothing pushed."
         )
+        record_pushed(pushed_output, False)
         return 0
 
     _git(
@@ -495,6 +510,7 @@ def land_resync_pr(
             print(f"Opened resync PR {created.stdout.strip()}")
     finally:
         os.unlink(body_file)
+    record_pushed(pushed_output, True)
     return 0
 
 
@@ -506,6 +522,12 @@ def main(argv: list[str] | None = None) -> int:
         "--no-git",
         action="store_true",
         help="Rebuild the bundle and stamp FACTS.md without committing or opening a PR.",
+    )
+    parser.add_argument(
+        "--pushed-output",
+        type=Path,
+        default=None,
+        help="Append pushed=true or pushed=false to this file when the run ends well.",
     )
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
@@ -526,6 +548,7 @@ def main(argv: list[str] | None = None) -> int:
         spec=args.spec,
         token=token,
         env=os.environ,
+        pushed_output=args.pushed_output,
     )
 
 

@@ -111,12 +111,24 @@ jobs:
           echo "::add-mask::$(cat "$f")"
           az logout
       - name: Open or update a catalog resync PR
+        id: pr
         run: |
           token="$(cat "$RUNNER_TEMP/catalog_token")"
-          MCP_CATALOG_TOKEN="$token" GH_TOKEN="$token" python scripts/open_catalog_resync.py
+          MCP_CATALOG_TOKEN="$token" GH_TOKEN="$token" python scripts/open_catalog_resync.py --pushed-output "$GITHUB_OUTPUT"
       - name: Remove the token file
         if: always()
         run: rm -f "$RUNNER_TEMP/catalog_token"
-      # Reached only after the PR was opened or updated, so drift ends green.
+      # Reached only after the PR step succeeded, so drift ends green. Its pushed
+      # output tells a run that opened or updated the PR from one that found the
+      # PR already holding this spec on this main and pushed nothing. The step
+      # writes one or the other whenever it succeeds, so any other value is a
+      # wiring fault and shows as a warning that claims neither.
       - name: Report the drift
-        run: echo "::notice title=Catalog drift::Catalog drifted from the live spec. The resync PR on ci/catalog-resync is opened or updated."
+        env:
+          PUSHED: ${{ steps.pr.outputs.pushed }}
+        run: |
+          case "$PUSHED" in
+            true) echo "::notice title=Catalog drift::Catalog drifted from the live spec. The resync PR on ci/catalog-resync is opened or updated." ;;
+            false) echo "::notice title=Catalog drift::Catalog drifted from the live spec. The resync PR on ci/catalog-resync is already current, nothing pushed." ;;
+            *) echo "::warning title=Catalog drift::Catalog drifted from the live spec. The resync step did not report whether it pushed." ;;
+          esac
