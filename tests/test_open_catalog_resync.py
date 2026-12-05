@@ -237,6 +237,7 @@ def test_held_issue_body_names_the_failures_and_the_drift() -> None:
     assert "scb_cpi" in body
     assert "actions/runs/42" in body
     assert mod.RESYNC_BRANCH in body
+    assert "close this issue by hand" in body
 
 
 def _issue(number: int, **overrides) -> dict:
@@ -252,16 +253,17 @@ def _issue(number: int, **overrides) -> dict:
     return issue
 
 
-def test_pick_held_issue_takes_only_the_issue_the_job_opened() -> None:
+def test_pick_held_issues_takes_only_the_issues_the_job_opened() -> None:
     mod = _mod()
     stranger = _issue(3, author={"is_bot": False, "login": "someone"})
     own = _issue(7)
-    assert mod.pick_held_issue([stranger, own]) == own
-    assert mod.pick_held_issue([stranger]) is None
-    assert mod.pick_held_issue([_issue(4, body="held, no marker")]) is None
-    assert mod.pick_held_issue([_issue(5, title="Another title")]) is None
-    assert mod.pick_held_issue([_issue(6, author={"is_bot": True, "login": "app/dependabot"})]) is None
-    assert mod.pick_held_issue([_issue(8, author=None)]) is None
+    again = _issue(9)
+    assert mod.pick_held_issues([stranger, own, again]) == [own, again]
+    assert mod.pick_held_issues([stranger]) == []
+    assert mod.pick_held_issues([_issue(4, body="held, no marker")]) == []
+    assert mod.pick_held_issues([_issue(5, title="Another title")]) == []
+    assert mod.pick_held_issues([_issue(6, author={"is_bot": True, "login": "app/dependabot"})]) == []
+    assert mod.pick_held_issues([_issue(8, author=None)]) == []
 
 
 def test_require_issue_token() -> None:
@@ -330,7 +332,18 @@ class _FakeResync:
     """land_resync_pr with git, gh, the rebuild and the test run faked."""
 
     def __init__(
-        self, mod, monkeypatch, repo_root: Path, *, failed, held=None, open_pr=None, unchanged=False
+        self,
+        mod,
+        monkeypatch,
+        repo_root: Path,
+        *,
+        failed,
+        held=None,
+        open_pr=None,
+        unchanged=False,
+        push_fails=False,
+        pr_create_fails=False,
+        close_fails=False,
     ):
         import json
         import subprocess
@@ -351,17 +364,23 @@ class _FakeResync:
         monkeypatch.setattr(mod, "stamp_facts", lambda root, bundle: None)
         monkeypatch.setattr(mod, "run_resync_tests", lambda root, env: list(failed))
 
+        held_list = held if isinstance(held, list) else ([held] if held else [])
+
         def fake_git(args, *, cwd, env=None, check=True):
             self.git.append(args)
             code = 1 if args[:2] == ["diff", "--cached"] and not unchanged else 0
+            if push_fails and "push" in args:
+                code = 1
             return subprocess.CompletedProcess(["git", *args], code, stdout="", stderr="")
 
         def fake_gh(args, *, cwd, env, secret):
             self.gh.append((args, env.get("GH_TOKEN")))
             if args[:2] == ["issue", "list"]:
-                return json.dumps([held] if held else [])
+                return json.dumps(held_list)
             if args[:2] == ["issue", "create"]:
                 return _ISSUE_URL + "\n"
+            if args[:2] == ["issue", "close"] and close_fails:
+                raise SystemExit("FAIL: gh issue exited 1\nnot found")
             return ""
 
         def fake_run(cmd, **kwargs):
@@ -370,6 +389,8 @@ class _FakeResync:
                 listed = json.dumps([open_pr] if open_pr else [])
                 return subprocess.CompletedProcess(cmd, 0, stdout=listed, stderr="")
             if cmd[:3] == ["gh", "pr", "create"]:
+                if pr_create_fails:
+                    return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="HTTP 422")
                 return subprocess.CompletedProcess(cmd, 0, stdout=_PR_URL + "\n", stderr="")
             raise AssertionError(f"unexpected command {cmd}")
 
@@ -472,6 +493,75 @@ def test_a_passing_run_with_no_held_issue_closes_nothing(monkeypatch, tmp_path) 
     assert [args[:2] for args, _ in fake.gh] == [["issue", "list"]]
 
 
+def test_a_pr_create_failure_after_passing_tests_closes_the_held_issue_and_keeps_its_message(
+    monkeypatch, tmp_path
+) -> None:
+    mod = _mod()
+    fake = _FakeResync(
+        mod, monkeypatch, tmp_path, failed=[], held=_issue(9), pr_create_fails=True
+    )
+
+    with pytest.raises(SystemExit, match="gh pr create exited 1"):
+        mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV)
+
+    assert fake.pushed()
+    close, token = fake.gh[-1]
+    assert close[:3] == ["issue", "close", "9"]
+    assert "stopped with an error" in close[-1]
+    assert token == _ISSUE_PAT
+
+
+def test_a_push_failure_after_passing_tests_closes_the_held_issue_and_keeps_its_message(
+    monkeypatch, tmp_path
+) -> None:
+    mod = _mod()
+    fake = _FakeResync(mod, monkeypatch, tmp_path, failed=[], held=_issue(9), push_fails=True)
+
+    with pytest.raises(SystemExit, match="git push of ci/catalog-resync exited 1"):
+        mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV)
+
+    # The open PR is listed before the push; none is opened or edited after it.
+    assert [cmd[:3] for cmd in fake.commands] == [["gh", "pr", "list"]]
+    close, token = fake.gh[-1]
+    assert close[:3] == ["issue", "close", "9"]
+    assert "stopped with an error" in close[-1]
+    assert token == _ISSUE_PAT
+
+
+def test_a_failing_release_beside_a_pr_failure_warns_and_keeps_the_pr_message(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    mod = _mod()
+    _FakeResync(
+        mod,
+        monkeypatch,
+        tmp_path,
+        failed=[],
+        held=_issue(9),
+        pr_create_fails=True,
+        close_fails=True,
+    )
+
+    with pytest.raises(SystemExit, match="gh pr create exited 1"):
+        mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV)
+
+    out = capsys.readouterr().out
+    assert "::warning title=Catalog resync held::Could not close the held-resync issue" in out
+    assert "not found" in out
+
+
+def test_every_held_issue_of_the_job_is_closed_on_a_passing_run(monkeypatch, tmp_path) -> None:
+    mod = _mod()
+    fake = _FakeResync(
+        mod, monkeypatch, tmp_path, failed=[], held=[_issue(9), _issue(10)]
+    )
+
+    assert mod.land_resync_pr(repo_root=tmp_path, spec=_SPEC_URL, token="pat", env=_JOB_ENV) == 0
+
+    closed = [args[:3] for args, _ in fake.gh if args[:2] == ["issue", "close"]]
+    assert closed == [["issue", "close", "9"], ["issue", "close", "10"]]
+
+
 def test_land_resync_pr_refuses_without_an_issue_token_before_any_git(
     monkeypatch, tmp_path
 ) -> None:
@@ -501,14 +591,14 @@ def test_the_held_issue_is_looked_up_among_every_open_issue_of_the_bot(
 
     monkeypatch.setattr(mod, "_gh", fake_gh)
 
-    assert mod.find_held_issue(tmp_path, {}, _ISSUE_PAT)["number"] == 9
+    assert mod.find_held_issues(tmp_path, {}, _ISSUE_PAT)[0]["number"] == 9
     args = calls[0]
     assert args[args.index("--author") + 1] == "github-actions[bot]"
     assert args[args.index("--limit") + 1] == str(mod.HELD_LIST_LIMIT)
 
     listed[:] = [_issue(n, title=f"other {n}") for n in range(mod.HELD_LIST_LIMIT)]
     with pytest.raises(SystemExit, match="list limit"):
-        mod.find_held_issue(tmp_path, {}, _ISSUE_PAT)
+        mod.find_held_issues(tmp_path, {}, _ISSUE_PAT)
 
 
 def test_require_catalog_token_refuses_github_token_alone() -> None:
