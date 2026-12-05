@@ -191,6 +191,17 @@ def test_a_skipped_run_says_nothing_was_pushed() -> None:
 
 
 @pytest.mark.skipif(NO_BASH, reason="no runner bash here")
+def test_a_held_run_says_an_issue_holds_the_resync() -> None:
+    out = _notice_for("held")
+
+    assert out.startswith("::notice title=Catalog drift::")
+    assert "held by an issue that names the failing relevance tests" in out
+    assert "nothing pushed" in out
+    assert "opened or updated" not in out
+    assert "already current" not in out
+
+
+@pytest.mark.skipif(NO_BASH, reason="no runner bash here")
 @pytest.mark.parametrize("pushed", ["", "yes"])
 def test_a_run_without_a_pushed_output_claims_neither(pushed: str) -> None:
     out = _notice_for(pushed)
@@ -198,3 +209,45 @@ def test_a_run_without_a_pushed_output_claims_neither(pushed: str) -> None:
     assert out.startswith("::warning title=Catalog drift::")
     assert "opened or updated" not in out
     assert "nothing pushed" not in out
+    assert "held" not in out
+
+
+def test_the_resync_job_can_hold_a_resync_with_an_issue() -> None:
+    """A rebuilt catalog that fails the relevance tests is held by an issue,
+    written with the job's GITHUB_TOKEN. The token is passed to the PR step
+    alone, and the job gains issues: write and nothing else."""
+    resync = _jobs()["resync"]
+    steps = resync["steps"]
+    pr_step = next(s for s in steps if s.get("name") == "Open or update a catalog resync PR")
+
+    assert resync["permissions"] == {
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+    }
+    assert pr_step["env"] == {"ISSUE_TOKEN": "${{ github.token }}"}
+    # The catalog token file is gone before the script runs the tests.
+    run = pr_step["run"]
+    assert run.index('rm -f "$f"') < run.index("python scripts/open_catalog_resync.py"), run
+    others = [s for s in steps if s is not pr_step]
+    assert not any("github.token" in json.dumps(s) for s in others)
+    # The workflow-level token stays read-only for the parity job.
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert "permissions" not in workflow["jobs"]["parity"]
+
+
+def test_the_relevance_tests_the_resync_runs_exist() -> None:
+    """The resync job runs these tests before it pushes; a renamed file would
+    turn every held resync into a broken gate."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "open_catalog_resync", REPO_ROOT / "scripts" / "open_catalog_resync.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.RESYNC_TESTS
+    for test_file in module.RESYNC_TESTS:
+        assert (REPO_ROOT / test_file).is_file(), test_file

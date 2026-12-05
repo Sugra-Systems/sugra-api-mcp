@@ -12,22 +12,27 @@ Public-repo rules (load-bearing):
   the API dispatches on every deploy, and a push that only moves `built_at`
   reruns the PR's Test matrix on an unchanged tree. That branch is read as the
   `git fetch origin ci/catalog-resync` at the start of the run left it.
-- Commit author and committer are Arman Obosyan. github-actions[bot] cannot
-  author this: a bot push does not trigger workflows, so Test would never
-  run on the PR.
+- Commit author and committer are AUTHOR_NAME, the catalog token's account.
+  github-actions[bot] cannot author this: a bot push does not trigger
+  workflows, so Test would never run on the PR.
 - The PR body must not close a board card. This is a catalog bump, not the
   continuity mechanism.
+- The relevance tests run on the rebuilt catalog before anything is committed.
+  When they fail, nothing is pushed: one issue names the failing tests and the
+  drift, and a later run whose tests pass closes it.
 
 Requires env MCP_CATALOG_TOKEN (fine-grained PAT: contents + pull requests
-on sugra-api-mcp). GITHUB_TOKEN is refused.
+on sugra-api-mcp). GITHUB_TOKEN is refused for the push and the PR. Requires
+env ISSUE_TOKEN, the job's GITHUB_TOKEN with issues: write, for that issue.
 
   python scripts/open_catalog_resync.py            # rebuild, commit, push, PR
   python scripts/open_catalog_resync.py --no-git   # rebuild + FACTS stamp only
 
 With --pushed-output FILE (catalog-parity.yml passes $GITHUB_OUTPUT) a run that
-ends well appends pushed=true when it pushed and opened or updated the PR, or
-pushed=false when the PR already held this spec on this main. A run that fails
-appends nothing.
+ends well appends pushed=true when it pushed and opened or updated the PR,
+pushed=false when the PR already held this spec on this main, or pushed=held
+when the relevance tests failed and the issue holds the resync. A run that
+fails appends nothing.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ import sys
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Literal
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SPEC = "https://sugra.ai/openapi.json"
@@ -53,6 +59,18 @@ BUNDLE_REL = Path("sugra_api_mcp") / "catalog" / "data" / "endpoints.json"
 FACTS_REL = Path("FACTS.md")
 PR_TITLE = "chore: resync bundled catalog from live OpenAPI"
 LIST_CAP = 20
+# The tests a rebuilt catalog must pass before it is pushed: the ones that read
+# the bundled catalog and turned every resync PR red.
+RESYNC_TESTS = ("tests/test_search_relevance.py",)
+HELD_TITLE = "Catalog resync held: the relevance tests fail on the rebuilt catalog"
+HELD_MARKER = "<!-- catalog-resync-held -->"
+# How gh issue list names the author of an issue opened with GITHUB_TOKEN, and
+# the login its --author filter takes for that author (server side).
+HELD_AUTHOR = "app/github-actions"
+HELD_AUTHOR_FILTER = "github-actions[bot]"
+# Open issues of that author read at most; a list that reaches it refuses.
+HELD_LIST_LIMIT = 200
+FAILED_CAP = 40
 
 _BUNDLE_LINE = re.compile(
     r"^(- Bundled MCP catalog \(built_at )([^)]+)(\): )([0-9,]+)"
@@ -153,6 +171,111 @@ def pr_body(
     )
 
 
+def require_issue_token(env: Mapping[str, str]) -> str:
+    """Return ISSUE_TOKEN or exit: a held resync must be able to say so."""
+    value = (env.get("ISSUE_TOKEN") or "").strip()
+    if not value:
+        raise SystemExit(
+            "FAIL: ISSUE_TOKEN is not set. The resync job passes its GITHUB_TOKEN "
+            "(issues: write) there, to open the issue that holds a resync whose "
+            "relevance tests fail."
+        )
+    return value
+
+
+def failed_tests(output: str) -> list[str]:
+    """Test ids from the FAILED and ERROR lines of pytest's short summary.
+
+    A parametrized id may hold spaces; the reason after " - " is dropped.
+    """
+    ids = []
+    for line in output.splitlines():
+        for kind in ("FAILED ", "ERROR "):
+            if line.startswith(kind):
+                ids.append(line[len(kind) :].split(" - ", 1)[0].strip())
+    return ids
+
+
+def tests_env(env: Mapping[str, str]) -> dict[str, str]:
+    """The environment the tests run in: no token of any kind.
+
+    The resync job holds the catalog token, the issue token and, with
+    id-token: write, the OIDC request token. The tests need none of them.
+    """
+    return {name: value for name, value in env.items() if "TOKEN" not in name.upper()}
+
+
+def run_url(env: Mapping[str, str]) -> str:
+    parts = [env.get(name, "") for name in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID")]
+    if not all(parts):
+        return ""
+    return f"{parts[0]}/{parts[1]}/actions/runs/{parts[2]}"
+
+
+def held_issue_body(
+    *,
+    failed: list[str],
+    missing: list[str],
+    extra: list[str],
+    changed: list[str],
+    spec_url: str,
+    operation_count: int,
+    spec_sha256: str,
+    built_at: str,
+    run: str,
+) -> str:
+    """The issue that holds a resync."""
+    shown = [test.replace("`", "'") for test in failed[:FAILED_CAP]]
+    tests = "\n".join(f"- `{test}`" for test in shown)
+    if len(failed) > FAILED_CAP:
+        tests += f"\n- ... and {len(failed) - FAILED_CAP} more"
+    run_line = f"- Run: {run}\n" if run else ""
+    return (
+        f"{HELD_MARKER}\n"
+        f"The relevance tests fail on the catalog rebuilt from {spec_url}, so no "
+        f"resync PR was opened or updated on `{RESYNC_BRANCH}`.\n"
+        "\n"
+        f"- Operations in the rebuilt bundle: {operation_count:,}\n"
+        f"- spec_sha256: `{spec_sha256}`\n"
+        f"- built_at: {built_at}\n"
+        f"{run_line}"
+        "\n"
+        f"### Failing tests ({len(failed)})\n"
+        "\n"
+        f"{tests}\n"
+        "\n"
+        "### Drift\n"
+        "\n"
+        f"- missing from the bundle ({len(missing)}): {_fmt_ops(missing)}\n"
+        f"- not in the spec ({len(extra)}): {_fmt_ops(extra)}\n"
+        f"- same id, changed contract ({len(changed)}): {_fmt_ops(changed)}\n"
+        "\n"
+        "Reproduce on a branch from main: `python scripts/open_catalog_resync.py "
+        f"--no-git --spec {spec_url}`, then `pytest {' '.join(RESYNC_TESTS)}`. "
+        "Once the search or the tests are fixed on main, the next resync run opens "
+        "the PR and closes this issue.\n"
+    )
+
+
+def pick_held_issue(issues: list[dict]) -> dict | None:
+    """The open issue this job opened to hold the resync, if there is one.
+
+    Only an issue the job wrote counts: its title, its marker and the Actions
+    bot as author. Anyone can open an issue with that title on a public
+    repository, and the job must never edit or close theirs.
+    """
+    for issue in issues:
+        author = issue.get("author") or {}
+        if (
+            issue.get("title") == HELD_TITLE
+            and HELD_MARKER in (issue.get("body") or "")
+            and author.get("is_bot") is True
+            and author.get("login") == HELD_AUTHOR
+        ):
+            return issue
+    return None
+
+
 def _git(
     args: list[str],
     *,
@@ -202,6 +325,155 @@ def _author_env(base: Mapping[str, str]) -> dict[str, str]:
     env["GIT_COMMITTER_NAME"] = AUTHOR_NAME
     env["GIT_COMMITTER_EMAIL"] = AUTHOR_EMAIL
     return env
+
+
+def _gh(args: list[str], *, cwd: Path, env: Mapping[str, str], secret: str) -> str:
+    done = subprocess.run(
+        ["gh", *args],
+        cwd=cwd,
+        env=dict(env),
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if done.returncode != 0:
+        raise SystemExit(
+            f"FAIL: gh {' '.join(args[:2])} exited {done.returncode}\n"
+            f"{_redact(done.stdout, secret)}\n{_redact(done.stderr, secret)}"
+        )
+    return done.stdout
+
+
+def run_resync_tests(repo_root: Path, env: Mapping[str, str]) -> list[str]:
+    """Run RESYNC_TESTS on the rebuilt catalog; return the failing test ids.
+
+    An empty list means they pass. A run that could not test anything (pytest
+    exit other than 0 or 1, or failures it did not name) is a broken gate, not
+    a held resync, and fails the job.
+    """
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            *RESYNC_TESTS,
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "--tb=line",
+            "-rfE",
+            "--color=no",
+        ],
+        cwd=repo_root,
+        env=tests_env(env),
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    summary = (result.stdout.strip().splitlines() or [""])[-1]
+    if result.returncode == 0:
+        print(f"Relevance tests on the rebuilt catalog: {summary}")
+        return []
+    failed = failed_tests(result.stdout) if result.returncode == 1 else []
+    if not failed:
+        raise SystemExit(
+            "FAIL: the relevance tests could not run on the rebuilt catalog "
+            f"(pytest exited {result.returncode})\n{result.stdout[-4000:]}\n{result.stderr[-4000:]}"
+        )
+    print(f"Relevance tests on the rebuilt catalog: {summary}")
+    return failed
+
+
+def find_held_issue(repo_root: Path, env: Mapping[str, str], secret: str) -> dict | None:
+    """The open held-resync issue, from every open issue of the Actions bot.
+
+    The list is filtered by author on the server and read whole: one that
+    reaches HELD_LIST_LIMIT may hold more, and a held issue past the limit
+    would be opened twice or left open, so that refuses instead.
+    """
+    listed = _gh(
+        [
+            "issue",
+            "list",
+            "--repo",
+            GH_REPO,
+            "--state",
+            "open",
+            "--author",
+            HELD_AUTHOR_FILTER,
+            "--limit",
+            str(HELD_LIST_LIMIT),
+            "--json",
+            "number,url,title,body,author",
+        ],
+        cwd=repo_root,
+        env=env,
+        secret=secret,
+    )
+    issues = json.loads(listed or "[]")
+    if len(issues) >= HELD_LIST_LIMIT:
+        raise SystemExit(
+            f"FAIL: {len(issues)} open issues of {HELD_AUTHOR_FILTER} reach the list limit "
+            f"({HELD_LIST_LIMIT}), so the held-resync issue cannot be found for sure. "
+            "Close the stale ones and run the job again."
+        )
+    return pick_held_issue(issues)
+
+
+def hold_resync(repo_root: Path, env: Mapping[str, str], secret: str, body: str) -> str:
+    """Open the held-resync issue, or rewrite the body of the open one; return its URL.
+
+    The body is edited, not commented on, so a long hold sends one notification.
+    """
+    held = find_held_issue(repo_root, env, secret)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", newline="\n", suffix=".md", delete=False
+    ) as handle:
+        handle.write(body)
+        body_file = handle.name
+    try:
+        if held:
+            _gh(
+                ["issue", "edit", str(held["number"]), "--repo", GH_REPO, "--body-file", body_file],
+                cwd=repo_root,
+                env=env,
+                secret=secret,
+            )
+            return str(held["url"])
+        created = _gh(
+            ["issue", "create", "--repo", GH_REPO, "--title", HELD_TITLE, "--body-file", body_file],
+            cwd=repo_root,
+            env=env,
+            secret=secret,
+        )
+        return created.strip()
+    finally:
+        os.unlink(body_file)
+
+
+def release_held_issue(repo_root: Path, env: Mapping[str, str], secret: str, outcome: str) -> None:
+    """Close the held-resync issue once the relevance tests pass on a rebuilt
+    catalog; `outcome` says what the run did with that catalog."""
+    held = find_held_issue(repo_root, env, secret)
+    if not held:
+        return
+    _gh(
+        [
+            "issue",
+            "close",
+            str(held["number"]),
+            "--repo",
+            GH_REPO,
+            "--reason",
+            "completed",
+            "--comment",
+            f"The relevance tests pass on the rebuilt catalog. {outcome}",
+        ],
+        cwd=repo_root,
+        env=env,
+        secret=secret,
+    )
+    print(f"Closed held-resync issue {held['url']}")
 
 
 def rebuild_bundle(repo_root: Path, spec: str) -> dict:
@@ -321,11 +593,11 @@ def remote_resync_is_current(
     )
 
 
-def record_pushed(path: Path | None, pushed: bool) -> None:
-    """Append pushed=true|false to a workflow output file, when one was given."""
+def record_pushed(path: Path | None, pushed: Literal["true", "false", "held"]) -> None:
+    """Append pushed=true|false|held to a workflow output file, when one was given."""
     if path is not None:
         with path.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(f"pushed={'true' if pushed else 'false'}\n")
+            handle.write(f"pushed={pushed}\n")
 
 
 def _open_resync_prs(repo_root: Path, git_env: dict[str, str], token: str) -> list[dict]:
@@ -369,6 +641,10 @@ def land_resync_pr(
     git_env = _author_env(env)
     git_env["GH_TOKEN"] = token
     git_env["GITHUB_TOKEN"] = token
+    issue_auth = require_issue_token(env)
+    issue_env = dict(env)
+    issue_env["GH_TOKEN"] = issue_auth
+    issue_env.pop("GITHUB_TOKEN", None)
 
     _git(["fetch", "origin", "main"], cwd=repo_root, env=git_env)
     _git(["fetch", "origin", RESYNC_BRANCH], cwd=repo_root, env=git_env, check=False)
@@ -390,9 +666,41 @@ def land_resync_pr(
     if "Closes board item" in body:
         raise SystemExit("FAIL: resync PR body must not close a board card.")
 
+    failed = run_resync_tests(repo_root, env)
+    if failed:
+        url = hold_resync(
+            repo_root,
+            issue_env,
+            issue_auth,
+            held_issue_body(
+                failed=failed,
+                missing=missing,
+                extra=extra,
+                changed=changed,
+                spec_url=spec,
+                operation_count=int(new["endpoint_count"]),
+                spec_sha256=str(new["spec_sha256"]),
+                built_at=str(new["built_at"]),
+                run=run_url(env),
+            ),
+        )
+        print(
+            "::warning title=Catalog resync held::The relevance tests fail on the "
+            f"rebuilt catalog ({len(failed)} failed); nothing was pushed. {url}"
+        )
+        record_pushed(pushed_output, "held")
+        return 0
+
     _git(["add", "--", str(BUNDLE_REL), str(FACTS_REL)], cwd=repo_root, env=git_env)
     cached = _git(["diff", "--cached", "--quiet"], cwd=repo_root, env=git_env, check=False)
     if cached.returncode == 0:
+        # The tests passed on a catalog equal to main's: a held spec is gone.
+        release_held_issue(
+            repo_root,
+            issue_env,
+            issue_auth,
+            "It equals the bundled catalog on main, so nothing is left to resync.",
+        )
         raise SystemExit(
             "FAIL: rebuild produced no file changes, but the parity checker "
             "reported drift. The builder and the checker disagree."
@@ -408,7 +716,10 @@ def land_resync_pr(
             f"Resync PR {open_prs[0]['url']} already holds spec_sha256 "
             f"{spec_sha256[:12]}... on main {main_sha[:12]}; nothing pushed."
         )
-        record_pushed(pushed_output, False)
+        # The tests passed on this rebuild, so an issue a failing spec left
+        # open is closed here too (a spec rolled back to the open PR's).
+        release_held_issue(repo_root, issue_env, issue_auth, f"Resync PR: {open_prs[0]['url']}")
+        record_pushed(pushed_output, "false")
         return 0
 
     _git(
@@ -478,7 +789,8 @@ def land_resync_pr(
                     f"FAIL: gh pr edit exited {edited.returncode}\n"
                     f"{_redact(edited.stdout, token)}\n{_redact(edited.stderr, token)}"
                 )
-            print(f"Updated resync PR {open_prs[0]['url']}")
+            pr_url = str(open_prs[0]["url"])
+            print(f"Updated resync PR {pr_url}")
         else:
             created = subprocess.run(
                 [
@@ -507,10 +819,12 @@ def land_resync_pr(
                     f"FAIL: gh pr create exited {created.returncode}\n"
                     f"{_redact(created.stdout, token)}\n{_redact(created.stderr, token)}"
                 )
-            print(f"Opened resync PR {created.stdout.strip()}")
+            pr_url = created.stdout.strip()
+            print(f"Opened resync PR {pr_url}")
     finally:
         os.unlink(body_file)
-    record_pushed(pushed_output, True)
+    release_held_issue(repo_root, issue_env, issue_auth, f"Resync PR: {pr_url}")
+    record_pushed(pushed_output, "true")
     return 0
 
 
