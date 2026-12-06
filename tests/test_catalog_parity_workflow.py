@@ -237,6 +237,14 @@ def test_the_resync_job_can_hold_a_resync_with_an_issue() -> None:
     assert "permissions" not in workflow["jobs"]["parity"]
 
 
+def test_the_resync_job_runs_one_at_a_time() -> None:
+    """Two drift runs must not overlap: each reads the held issues and the
+    resync PR the other writes, and a cancelled run could leave one half-done."""
+    resync = _jobs()["resync"]
+
+    assert resync["concurrency"] == {"group": "catalog-resync", "cancel-in-progress": False}
+
+
 def test_the_relevance_tests_the_resync_runs_exist() -> None:
     """The resync job runs these tests before it pushes; a renamed file would
     turn every held resync into a broken gate."""

@@ -254,17 +254,19 @@ def held_issue_body(
         "Reproduce on a branch from main: `python scripts/open_catalog_resync.py "
         f"--no-git --spec {spec_url}`, then `pytest {' '.join(RESYNC_TESTS)}`. "
         "Once the search or the tests are fixed on main, the next resync run opens "
-        "the PR and closes this issue.\n"
+        "the PR and closes this issue. If the spec drift goes away on its own, no "
+        "resync run follows, so close this issue by hand.\n"
     )
 
 
-def pick_held_issue(issues: list[dict]) -> dict | None:
-    """The open issue this job opened to hold the resync, if there is one.
+def pick_held_issues(issues: list[dict]) -> list[dict]:
+    """Every open issue this job opened to hold the resync.
 
     Only an issue the job wrote counts: its title, its marker and the Actions
     bot as author. Anyone can open an issue with that title on a public
     repository, and the job must never edit or close theirs.
     """
+    held = []
     for issue in issues:
         author = issue.get("author") or {}
         if (
@@ -273,8 +275,8 @@ def pick_held_issue(issues: list[dict]) -> dict | None:
             and author.get("is_bot") is True
             and author.get("login") == HELD_AUTHOR
         ):
-            return issue
-    return None
+            held.append(issue)
+    return held
 
 
 def _git(
@@ -385,8 +387,8 @@ def run_resync_tests(repo_root: Path, env: Mapping[str, str]) -> list[str]:
     return failed
 
 
-def find_held_issue(repo_root: Path, env: Mapping[str, str], secret: str) -> dict | None:
-    """The open held-resync issue, from every open issue of the Actions bot.
+def find_held_issues(repo_root: Path, env: Mapping[str, str], secret: str) -> list[dict]:
+    """The open held-resync issues, from every open issue of the Actions bot.
 
     The list is filtered by author on the server and read whole: one that
     reaches HELD_LIST_LIMIT may hold more, and a held issue past the limit
@@ -418,7 +420,7 @@ def find_held_issue(repo_root: Path, env: Mapping[str, str], secret: str) -> dic
             f"({HELD_LIST_LIMIT}), so the held-resync issue cannot be found for sure. "
             "Close the stale ones and run the job again."
         )
-    return pick_held_issue(issues)
+    return pick_held_issues(issues)
 
 
 def hold_resync(repo_root: Path, env: Mapping[str, str], secret: str, body: str) -> str:
@@ -426,7 +428,7 @@ def hold_resync(repo_root: Path, env: Mapping[str, str], secret: str, body: str)
 
     The body is edited, not commented on, so a long hold sends one notification.
     """
-    held = find_held_issue(repo_root, env, secret)
+    held = find_held_issues(repo_root, env, secret)
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", newline="\n", suffix=".md", delete=False
     ) as handle:
@@ -435,12 +437,12 @@ def hold_resync(repo_root: Path, env: Mapping[str, str], secret: str, body: str)
     try:
         if held:
             _gh(
-                ["issue", "edit", str(held["number"]), "--repo", GH_REPO, "--body-file", body_file],
+                ["issue", "edit", str(held[0]["number"]), "--repo", GH_REPO, "--body-file", body_file],
                 cwd=repo_root,
                 env=env,
                 secret=secret,
             )
-            return str(held["url"])
+            return str(held[0]["url"])
         created = _gh(
             ["issue", "create", "--repo", GH_REPO, "--title", HELD_TITLE, "--body-file", body_file],
             cwd=repo_root,
@@ -453,28 +455,40 @@ def hold_resync(repo_root: Path, env: Mapping[str, str], secret: str, body: str)
 
 
 def release_held_issue(repo_root: Path, env: Mapping[str, str], secret: str, outcome: str) -> None:
-    """Close the held-resync issue once the relevance tests pass on a rebuilt
+    """Close every held-resync issue once the relevance tests pass on a rebuilt
     catalog; `outcome` says what the run did with that catalog."""
-    held = find_held_issue(repo_root, env, secret)
-    if not held:
-        return
-    _gh(
-        [
-            "issue",
-            "close",
-            str(held["number"]),
-            "--repo",
-            GH_REPO,
-            "--reason",
-            "completed",
-            "--comment",
-            f"The relevance tests pass on the rebuilt catalog. {outcome}",
-        ],
-        cwd=repo_root,
-        env=env,
-        secret=secret,
-    )
-    print(f"Closed held-resync issue {held['url']}")
+    for held in find_held_issues(repo_root, env, secret):
+        _gh(
+            [
+                "issue",
+                "close",
+                str(held["number"]),
+                "--repo",
+                GH_REPO,
+                "--reason",
+                "completed",
+                "--comment",
+                f"The relevance tests pass on the rebuilt catalog. {outcome}",
+            ],
+            cwd=repo_root,
+            env=env,
+            secret=secret,
+        )
+        print(f"Closed held-resync issue {held['url']}")
+
+
+def release_after_tests(repo_root: Path, env: Mapping[str, str], secret: str, outcome: str) -> None:
+    """release_held_issue for a run whose tests passed, on every path after them.
+
+    A release that fails is a warning, never an error: the run's own message
+    (a failed PR write, push or commit, or the no-change refusal) stays the one
+    the job reports.
+    """
+    try:
+        release_held_issue(repo_root, env, secret, outcome)
+    except SystemExit as error:
+        text = str(error).replace("\n", " ")
+        print(f"::warning title=Catalog resync held::Could not close the held-resync issue: {text}")
 
 
 def rebuild_bundle(repo_root: Path, spec: str) -> dict:
@@ -692,141 +706,145 @@ def land_resync_pr(
         record_pushed(pushed_output, "held")
         return 0
 
-    _git(["add", "--", str(BUNDLE_REL), str(FACTS_REL)], cwd=repo_root, env=git_env)
-    cached = _git(["diff", "--cached", "--quiet"], cwd=repo_root, env=git_env, check=False)
-    if cached.returncode == 0:
-        # The tests passed on a catalog equal to main's: a held spec is gone.
-        release_held_issue(
-            repo_root,
-            issue_env,
-            issue_auth,
-            "It equals the bundled catalog on main, so nothing is left to resync.",
-        )
-        raise SystemExit(
-            "FAIL: rebuild produced no file changes, but the parity checker "
-            "reported drift. The builder and the checker disagree."
-        )
-
-    open_prs = _open_resync_prs(repo_root, git_env, token)
-    main_sha = _git(["rev-parse", "origin/main"], cwd=repo_root, env=git_env).stdout.strip()
-    spec_sha256 = str(new["spec_sha256"])
-    if open_prs and remote_resync_is_current(
-        repo_root, git_env, main_sha=main_sha, spec_sha256=spec_sha256
-    ):
-        print(
-            f"Resync PR {open_prs[0]['url']} already holds spec_sha256 "
-            f"{spec_sha256[:12]}... on main {main_sha[:12]}; nothing pushed."
-        )
-        # The tests passed on this rebuild, so an issue a failing spec left
-        # open is closed here too (a spec rolled back to the open PR's).
-        release_held_issue(repo_root, issue_env, issue_auth, f"Resync PR: {open_prs[0]['url']}")
-        record_pushed(pushed_output, "false")
-        return 0
-
-    _git(
-        [
-            "commit",
-            "-m",
-            "chore: resync bundled catalog from live OpenAPI\n\n"
-            "Rebuild endpoints.json and stamp FACTS.md so search_endpoints "
-            "matches the production spec.",
-        ],
-        cwd=repo_root,
-        env=git_env,
+    # Every path after the passing tests closes the held issue, with an outcome
+    # that says what the run did with the catalog. The default is the stop: a
+    # git, gh or refusal exit leaves it, and its own message stays the one raised.
+    outcome = (
+        "The run then stopped with an error before it finished landing the "
+        "resync PR (see its job log)."
     )
+    try:
+        _git(["add", "--", str(BUNDLE_REL), str(FACTS_REL)], cwd=repo_root, env=git_env)
+        cached = _git(["diff", "--cached", "--quiet"], cwd=repo_root, env=git_env, check=False)
+        if cached.returncode == 0:
+            # The tests passed on a catalog equal to main's: a held spec is gone.
+            outcome = "It equals the bundled catalog on main, so nothing is left to resync."
+            raise SystemExit(
+                "FAIL: rebuild produced no file changes, but the parity checker "
+                "reported drift. The builder and the checker disagree."
+            )
 
-    remote_has_branch = bool(
+        open_prs = _open_resync_prs(repo_root, git_env, token)
+        main_sha = _git(["rev-parse", "origin/main"], cwd=repo_root, env=git_env).stdout.strip()
+        spec_sha256 = str(new["spec_sha256"])
+        if open_prs and remote_resync_is_current(
+            repo_root, git_env, main_sha=main_sha, spec_sha256=spec_sha256
+        ):
+            print(
+                f"Resync PR {open_prs[0]['url']} already holds spec_sha256 "
+                f"{spec_sha256[:12]}... on main {main_sha[:12]}; nothing pushed."
+            )
+            # A spec rolled back to the open PR's: the tests passed on it.
+            outcome = f"Resync PR: {open_prs[0]['url']}"
+            record_pushed(pushed_output, "false")
+            return 0
+
         _git(
-            ["ls-remote", "--heads", "origin", RESYNC_BRANCH],
+            [
+                "commit",
+                "-m",
+                "chore: resync bundled catalog from live OpenAPI\n\n"
+                "Rebuild endpoints.json and stamp FACTS.md so search_endpoints "
+                "matches the production spec.",
+            ],
             cwd=repo_root,
             env=git_env,
-        ).stdout.strip()
-    )
-    push = [
-        "-c",
-        f"http.extraheader={git_https_extraheader(token)}",
-        "push",
-    ]
-    if remote_has_branch:
-        push.append(f"--force-with-lease={RESYNC_BRANCH}")
-    push.extend(["origin", f"HEAD:{RESYNC_BRANCH}"])
-    pushed = _git(push, cwd=repo_root, env=git_env, check=False)
-    if pushed.returncode != 0:
-        raise SystemExit(
-            "FAIL: git push of "
-            f"{RESYNC_BRANCH} exited {pushed.returncode}\n"
-            f"{_redact(pushed.stdout, token)}\n{_redact(pushed.stderr, token)}"
         )
 
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", newline="\n", suffix=".md", delete=False
-    ) as handle:
-        handle.write(body)
-        body_file = handle.name
-    try:
-        if open_prs:
-            number = str(open_prs[0]["number"])
-            edited = subprocess.run(
-                [
-                    "gh",
-                    "pr",
-                    "edit",
-                    number,
-                    "--repo",
-                    GH_REPO,
-                    "--title",
-                    PR_TITLE,
-                    "--body-file",
-                    body_file,
-                ],
+        remote_has_branch = bool(
+            _git(
+                ["ls-remote", "--heads", "origin", RESYNC_BRANCH],
                 cwd=repo_root,
                 env=git_env,
-                check=False,
-                text=True,
-                capture_output=True,
+            ).stdout.strip()
+        )
+        push = [
+            "-c",
+            f"http.extraheader={git_https_extraheader(token)}",
+            "push",
+        ]
+        if remote_has_branch:
+            push.append(f"--force-with-lease={RESYNC_BRANCH}")
+        push.extend(["origin", f"HEAD:{RESYNC_BRANCH}"])
+        pushed = _git(push, cwd=repo_root, env=git_env, check=False)
+        if pushed.returncode != 0:
+            raise SystemExit(
+                "FAIL: git push of "
+                f"{RESYNC_BRANCH} exited {pushed.returncode}\n"
+                f"{_redact(pushed.stdout, token)}\n{_redact(pushed.stderr, token)}"
             )
-            if edited.returncode != 0:
-                raise SystemExit(
-                    f"FAIL: gh pr edit exited {edited.returncode}\n"
-                    f"{_redact(edited.stdout, token)}\n{_redact(edited.stderr, token)}"
+
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", newline="\n", suffix=".md", delete=False
+        ) as handle:
+            handle.write(body)
+            body_file = handle.name
+        try:
+            if open_prs:
+                number = str(open_prs[0]["number"])
+                edited = subprocess.run(
+                    [
+                        "gh",
+                        "pr",
+                        "edit",
+                        number,
+                        "--repo",
+                        GH_REPO,
+                        "--title",
+                        PR_TITLE,
+                        "--body-file",
+                        body_file,
+                    ],
+                    cwd=repo_root,
+                    env=git_env,
+                    check=False,
+                    text=True,
+                    capture_output=True,
                 )
-            pr_url = str(open_prs[0]["url"])
-            print(f"Updated resync PR {pr_url}")
-        else:
-            created = subprocess.run(
-                [
-                    "gh",
-                    "pr",
-                    "create",
-                    "--repo",
-                    GH_REPO,
-                    "--base",
-                    "main",
-                    "--head",
-                    RESYNC_BRANCH,
-                    "--title",
-                    PR_TITLE,
-                    "--body-file",
-                    body_file,
-                ],
-                cwd=repo_root,
-                env=git_env,
-                check=False,
-                text=True,
-                capture_output=True,
-            )
-            if created.returncode != 0:
-                raise SystemExit(
-                    f"FAIL: gh pr create exited {created.returncode}\n"
-                    f"{_redact(created.stdout, token)}\n{_redact(created.stderr, token)}"
+                if edited.returncode != 0:
+                    raise SystemExit(
+                        f"FAIL: gh pr edit exited {edited.returncode}\n"
+                        f"{_redact(edited.stdout, token)}\n{_redact(edited.stderr, token)}"
+                    )
+                pr_url = str(open_prs[0]["url"])
+                print(f"Updated resync PR {pr_url}")
+            else:
+                created = subprocess.run(
+                    [
+                        "gh",
+                        "pr",
+                        "create",
+                        "--repo",
+                        GH_REPO,
+                        "--base",
+                        "main",
+                        "--head",
+                        RESYNC_BRANCH,
+                        "--title",
+                        PR_TITLE,
+                        "--body-file",
+                        body_file,
+                    ],
+                    cwd=repo_root,
+                    env=git_env,
+                    check=False,
+                    text=True,
+                    capture_output=True,
                 )
-            pr_url = created.stdout.strip()
-            print(f"Opened resync PR {pr_url}")
+                if created.returncode != 0:
+                    raise SystemExit(
+                        f"FAIL: gh pr create exited {created.returncode}\n"
+                        f"{_redact(created.stdout, token)}\n{_redact(created.stderr, token)}"
+                    )
+                pr_url = created.stdout.strip()
+                print(f"Opened resync PR {pr_url}")
+        finally:
+            os.unlink(body_file)
+        outcome = f"Resync PR: {pr_url}"
+        record_pushed(pushed_output, "true")
+        return 0
     finally:
-        os.unlink(body_file)
-    release_held_issue(repo_root, issue_env, issue_auth, f"Resync PR: {pr_url}")
-    record_pushed(pushed_output, "true")
-    return 0
+        release_after_tests(repo_root, issue_env, issue_auth, outcome)
 
 
 def main(argv: list[str] | None = None) -> int:
