@@ -10,7 +10,8 @@ Public-repo rules (load-bearing):
   from origin/main, so there is exactly one resync PR). A run whose rebuild
   holds the same spec on the same main as the open PR's branch pushes nothing:
   the API dispatches on every deploy, and a push that only moves `built_at`
-  reruns the PR's Test matrix on an unchanged tree. That branch is read as the
+  reruns the PR's Test matrix on an unchanged tree. The skip reads
+  `refs/remotes/origin/ci/catalog-resync` as the
   `git fetch origin ci/catalog-resync` at the start of the run left it.
 - Commit author and committer are AUTHOR_NAME, the catalog token's account.
   github-actions[bot] cannot author this: a bot push does not trigger
@@ -28,11 +29,11 @@ env ISSUE_TOKEN, the job's GITHUB_TOKEN with issues: write, for that issue.
   python scripts/open_catalog_resync.py            # rebuild, commit, push, PR
   python scripts/open_catalog_resync.py --no-git   # rebuild + FACTS stamp only
 
-With --pushed-output FILE (catalog-parity.yml passes $GITHUB_OUTPUT) a run that
-ends well appends pushed=true when it pushed and opened or updated the PR,
-pushed=false when the PR already held this spec on this main, or pushed=held
-when the relevance tests failed and the issue holds the resync. A run that
-fails appends nothing.
+With --pushed-output FILE (catalog-parity.yml passes $GITHUB_OUTPUT) a run
+without --no-git that ends well appends pushed=true when it pushed and opened
+or updated the PR, pushed=false when the PR already held this spec on this
+main, or pushed=held when the relevance tests failed and the issue holds the
+resync. A --no-git run, and a run that fails, append nothing.
 """
 
 from __future__ import annotations
@@ -841,7 +842,7 @@ def main(argv: list[str] | None = None) -> int:
         "--pushed-output",
         type=Path,
         default=None,
-        help="Append pushed=true or pushed=false to this file when the run ends well.",
+        help="Append pushed=true|false|held here when a run without --no-git ends well.",
     )
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
