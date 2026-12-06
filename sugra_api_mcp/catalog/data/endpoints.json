@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-12-05T11:57:33Z",
+  "built_at": "2026-12-06T17:44:25Z",
   "endpoint_count": 1670,
   "endpoints": [
     {
@@ -58668,7 +58668,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "The single resolved abuse contact for a resource via the RIPE Database abuse-contact resolver (policy RIPE-563): it walks the abuse-c -> role -> abuse-mailbox chain (and up the allocation hierarchy) and returns one email. By default also returns an independent RIPEstat abuse-contact-finder cross-check with an `agrees` flag. include_irt=true additionally surfaces the IRT / CSIRT object(s) registered for the resource (whois 'c' flag); empty when no incident-response team is registered.",
+      "description": "The single resolved abuse contact for a resource via the RIPE Database abuse-contact resolver (policy RIPE-563): it walks the abuse-c -> role -> abuse-mailbox chain (and up the allocation hierarchy) and returns one email. By default also returns an independent RIPEstat abuse-contact-finder cross-check with an `agrees` flag. include_irt=true additionally surfaces the IRT / CSIRT object(s) registered for an IP or prefix; empty for an ASN or when no incident-response team is registered.",
       "method": "GET",
       "operation_id": "network_abuse_contact_resource",
       "parameters": [
@@ -58697,13 +58697,13 @@
           }
         },
         {
-          "description": "Also surface the IRT/CSIRT object(s) for the resource (whois 'c' flag).",
+          "description": "Also surface the IRT/CSIRT object(s) registered for an IP or prefix.",
           "location": "query",
           "name": "include_irt",
           "required": false,
           "schema": {
             "default": false,
-            "description": "Also surface the IRT/CSIRT object(s) for the resource (whois 'c' flag).",
+            "description": "Also surface the IRT/CSIRT object(s) registered for an IP or prefix.",
             "title": "Include Irt",
             "type": "boolean"
           }
@@ -60592,7 +60592,7 @@
       "toolset": "network"
     },
     {
-      "description": "Every object in the RIPE Database whose mnt-by: is this maintainer - the operator footprint controlled by one mntner (resources, routes, contacts, and more). Inverse lookup on the mnt-by attribute; no type filter, so all protected object types are returned (bound by limit). Upstream registry: 'global' (all RIRs via GRS, default) | ripe | ripe-nonauth | <rir>-grs.",
+      "description": "Every object in the RIPE Database whose mnt-by: is this maintainer - the operator footprint controlled by one mntner (resources, routes, sets, keys, organisations and more), except person and role contact objects. Inverse lookup on the mnt-by attribute (bound by limit). Upstream registry: 'global' (all RIRs via GRS, default) | ripe | ripe-nonauth | <rir>-grs.",
       "method": "GET",
       "operation_id": "network_maintainer_mntner_objects",
       "parameters": [
@@ -61661,7 +61661,7 @@
       "toolset": "network"
     },
     {
-      "description": "Raw RPSL registry objects for an IP, prefix, ASN, organisation-id, or free-text handle/name, straight from the RIPE Database (rest.db.ripe.net) - the authoritative registry, not the RIPEstat aggregate. Defaults to source=global, which fans one query across all five RIRs via the GRS mirrors (plus the live RIPE source and ripe-nonauth) so a resource in any region resolves; narrow to a single source (ripe, ripe-nonauth, arin-grs, apnic-grs, lacnic-grs, afrinic-grs, ripe-grs, radb-grs, jpirr-grs) when you want one registry's view. Object type is inferred from the resource (ASN->aut-num, ORG-id->organisation, IP/prefix->inet[6]num).",
+      "description": "Raw RPSL registry objects for an IP, prefix, ASN, organisation-id, or free-text handle/name, straight from the RIPE Database (rest.db.ripe.net) - the authoritative registry, not the RIPEstat aggregate. Defaults to source=global, which fans one query across all five RIRs via the GRS mirrors (plus the live RIPE source and ripe-nonauth) so a resource in any region resolves; narrow to a single source (ripe, ripe-nonauth, arin-grs, apnic-grs, lacnic-grs, afrinic-grs, ripe-grs, radb-grs, jpirr-grs) when you want one registry's view. Object type is inferred from the resource (ASN->aut-num, ORG-id->organisation, IP/prefix->inet[6]num). Person and role contact objects are not returned.",
       "method": "GET",
       "operation_id": "network_whois_resource",
       "parameters": [
@@ -99310,5 +99310,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "3077625f277475b0b825639c33256bd68ccbf57b18a1e7a6eb2d1cc04703b188"
+  "spec_sha256": "71c9b770d4ea4e3c63a0e06b5c3d658ebe8d8540c8f588b71d4341e276c49ad9"
 }
