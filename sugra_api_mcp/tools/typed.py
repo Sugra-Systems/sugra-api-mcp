@@ -23,6 +23,7 @@ is listed with: names, required values, types, enums and bounds alike.
 
 from __future__ import annotations
 
+import heapq
 import json
 import logging
 import unicodedata
@@ -121,6 +122,14 @@ _ERROR_KEYS = (
 # A refusal names at most this many schema violations, each message clipped.
 MAX_REPORTED_VIOLATIONS = 5
 MAX_VIOLATION_CHARS = 200
+
+# How many values the arguments of one call may hold in all: each argument,
+# each list item and each object member, at any depth. The one array a typed
+# tool takes (a statistics table's classifying variables, one item per
+# variable) needs a handful; a test keeps room for 32 items in every array
+# without a maxItems. Checked before any other check of the arguments: the cost
+# of schema validation grows with every value it visits.
+MAX_ARGUMENT_VALUES = 64
 
 # Top-level keys of a successful payload that are request or logging metadata.
 _DROPPED_KEYS = frozenset({
@@ -502,7 +511,39 @@ def _names_a_commercial_upstream(notice: Any) -> bool:
     return any(_letters_and_digits(fragment) in text for fragment in _COMMERCIAL_NAME_FRAGMENTS)
 
 
+def _past_value_bound(arguments: dict[str, Any]) -> str | None:
+    """The argument at which the arguments pass MAX_ARGUMENT_VALUES values, else
+    None. A list or object is measured with len() before its members are read,
+    so the walk visits at most MAX_ARGUMENT_VALUES values, without recursion."""
+    budget = MAX_ARGUMENT_VALUES
+    for name, value in arguments.items():
+        stack = [value]
+        while stack:
+            item = stack.pop()
+            budget -= 1
+            if budget < 0:
+                return name
+            if isinstance(item, (dict, list)):
+                if len(item) > budget:
+                    return name
+                stack.extend(item.values() if isinstance(item, dict) else item)
+    return None
+
+
 async def _run(typed: TypedTool, *, operation_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    # First, so every check after it reads a bounded number of names and values.
+    # The refusal names the top-level argument where the count passed the bound,
+    # and only one the tool takes: a caller's own key is never echoed here.
+    too_large = _past_value_bound(arguments)
+    if too_large is not None:
+        return {
+            "error": "invalid_arguments",
+            "reason": f"{typed.name} got more than {MAX_ARGUMENT_VALUES} argument values",
+            "invalid": [{
+                "parameter": too_large if too_large in typed.accepted else None,
+                "problem": f"the arguments may hold at most {MAX_ARGUMENT_VALUES} values in all",
+            }],
+        }
     unknown = sorted(set(arguments) - typed.accepted)
     if unknown:
         return {
@@ -518,8 +559,12 @@ async def _run(typed: TypedTool, *, operation_id: str, arguments: dict[str, Any]
             "reason": f"{typed.name} needs: {', '.join(missing)}",
             "missing": missing,
         }
-    violations = sorted(
-        typed.validator.iter_errors(arguments), key=lambda error: list(error.absolute_path)
+    # The first violations in path order, as sorted()[:n] would give, holding
+    # no more than n of them at a time.
+    violations = heapq.nsmallest(
+        MAX_REPORTED_VIOLATIONS,
+        typed.validator.iter_errors(arguments),
+        key=lambda error: list(error.absolute_path),
     )
     if violations:
         invalid = [
@@ -527,7 +572,7 @@ async def _run(typed: TypedTool, *, operation_id: str, arguments: dict[str, Any]
                 "parameter": ".".join(str(part) for part in error.absolute_path) or None,
                 "problem": _clip(error.message, MAX_VIOLATION_CHARS),
             }
-            for error in violations[:MAX_REPORTED_VIOLATIONS]
+            for error in violations
         ]
         return {
             "error": "invalid_arguments",
