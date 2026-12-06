@@ -591,6 +591,40 @@ def _group_violation(endpoint, params: dict[str, Any]) -> str | None:
     return None
 
 
+# How many keys one params map may hold. The widest operation in the catalog
+# declares 14 parameters, and an open-query operation also takes a table's own
+# dimension codes, so the bound leaves room for both.
+MAX_PARAMS = 64
+
+
+def _params_limit_error(
+    params: dict[str, Any] | None, operation_id: str | None = None
+) -> dict[str, Any] | None:
+    """The structured too_many_parameters error for a params map with more
+    than MAX_PARAMS keys, else None.
+
+    Counted with one len() call, before any key is read, so every per-key
+    step after it (the unknown-key check, did_you_mean, fetch_data's
+    reselection) handles at most MAX_PARAMS keys. No key is echoed back.
+    """
+    count = len(params) if params else 0
+    if count <= MAX_PARAMS:
+        return None
+    payload: dict[str, Any] = {
+        "error": "too_many_parameters",
+        "limit": MAX_PARAMS,
+        "actual": count,
+    }
+    if operation_id is not None:
+        payload["operation_id"] = operation_id
+    payload["elapsed_ms"] = 0
+    payload["hint"] = (
+        f"Send at most {MAX_PARAMS} keys in params, keys with a null value included; "
+        "describe_endpoint(operation_id) lists every parameter an operation takes."
+    )
+    return payload
+
+
 def _unknown_params_error(
     operation_id: str, endpoint, params: dict[str, Any]
 ) -> dict[str, Any] | None:
@@ -1094,6 +1128,9 @@ async def call_operation(
         # The count, length and depth of fields need no response: a request
         # past one of them is refused here, before any request is made.
         compile_fields(fields)
+        too_many = _params_limit_error(params, operation_id)
+        if too_many:
+            return too_many
         clean_params = {key: value for key, value in (params or {}).items() if value is not None}
         # Checked before the required ones: a misnamed key is usually the
         # missing parameter itself, and did_you_mean names it.
@@ -1361,7 +1398,7 @@ async def fetch_data(
     # selection path must never raise through FastMCP as an empty message.
     start = time.perf_counter()
     try:
-        refusal = query_limit_error(query)
+        refusal = query_limit_error(query) or _params_limit_error(params)
         if refusal is not None:
             return refusal
         catalog = load_catalog()

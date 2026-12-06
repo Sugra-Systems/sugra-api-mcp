@@ -431,11 +431,15 @@ def _resolve_include(include: list[str] | None) -> tuple[set[str], list[str]]:
     `mcp_tokens` drive which fuller slices the projection appends;
     `api_tokens` are the comma-list the API understands (adverse_media ->
     adverse). Unknown tokens are dropped silently rather than erroring so a
-    typo never blocks the call.
+    typo never blocks the call. One pass over the list: what is kept is a
+    subset of the known slices, however long the list is.
     """
     if not include:
         return set(), []
-    mcp_tokens = {tok.strip() for tok in include if isinstance(tok, str) and tok.strip()}
+    mcp_tokens = {
+        token for token in (tok.strip() for tok in include if isinstance(tok, str))
+        if token in _FULLER_SLICE_KEYS
+    }
     api_tokens: list[str] = []
     # Always include the default core slices the API needs to compose the
     # compact view (profile + screening), plus any opted-in fuller slices.
