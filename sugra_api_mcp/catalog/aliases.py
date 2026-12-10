@@ -242,6 +242,7 @@ SOURCE_COUNTRY_PREFIXES: dict[str, str] = {
     "central_banks_bcra_": "AR",
     "central_banks_bcrp_": "PE",
     "central_banks_sarb_": "ZA",
+    "central_banks_nbb_": "BE",
     # No trailing underscore: "forex_cbr_" missed forex_cbr itself, the
     # latest Bank of Russia rates.
     "forex_cbr": "RU",

@@ -27,7 +27,7 @@ pre-gateway curated surface and never shipped in this package after v0.4.0.
 Two different counters. Do not equate them.
 
 - Live `GET https://sugra.ai/stats` (2026-11-05): 1,683 endpoints, 200 sources, 36 categories. Public copy: "1,600+" / "200" / 36 domains.
-- Bundled MCP catalog (built_at 2026-12-05T11:57:33Z): 1,670 GET/POST operations from live OpenAPI (spec_sha256 3077625f2774...).
+- Bundled MCP catalog (built_at 2026-12-10T16:05:52Z): 1,675 GET/POST operations from live OpenAPI (spec_sha256 ef1661f0a3f2...).
 
 ## Fixed facts
 

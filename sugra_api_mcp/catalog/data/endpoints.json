@@ -1,6 +1,6 @@
 {
-  "built_at": "2026-12-05T11:57:33Z",
-  "endpoint_count": 1670,
+  "built_at": "2026-12-10T16:05:52Z",
+  "endpoint_count": 1675,
   "endpoints": [
     {
       "description": "Pre-configured key Australian datasets: CPI, GDP, Labour, Trade, Retail, Wages, Population.",
@@ -10777,6 +10777,79 @@
       "toolset": "central_banks"
     },
     {
+      "description": "Belgium's national consumer confidence indicator and its four forecast balances from the National Bank of Belgium, monthly, in balance points, unaltered. It is not the European Commission's harmonized indicator; source: National Bank of Belgium, and the figures are also free on nbb.be.",
+      "method": "GET",
+      "operation_id": "central_banks_nbb_consumer_confidence",
+      "parameters": [
+        {
+          "description": "CCI (the consumer confidence indicator), FES, FUN, FFS or FSH. Omit for all five.",
+          "location": "query",
+          "name": "indicator",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CCI (the consumer confidence indicator), FES, FUN, FFS or FSH. Omit for all five.",
+            "title": "Indicator"
+          }
+        },
+        {
+          "description": "First month: 2025 or 2025-01.",
+          "location": "query",
+          "name": "start_period",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First month: 2025 or 2025-01.",
+            "title": "Start Period"
+          }
+        },
+        {
+          "description": "Last month: 2026 or 2026-10.",
+          "location": "query",
+          "name": "end_period",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last month: 2026 or 2026-10.",
+            "title": "End Period"
+          }
+        }
+      ],
+      "path": "/api/v1/central-banks/nbb/consumer-confidence",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "central_banks",
+      "sources": [
+        "central_banks"
+      ],
+      "summary": "Belgium consumer confidence (National Bank of Belgium)",
+      "tags": [
+        "Central Banks & Monetary"
+      ],
+      "toolset": "central_banks"
+    },
+    {
       "description": "South African headline Consumer Price Index (CPI) year-over-year percentage change (monthly). Compiled by Statistics South Africa and republished by the South African Reserve Bank (SARB) as upstream code `CPI1000F`.",
       "method": "GET",
       "operation_id": "central_banks_sarb_cpi",
@@ -15350,6 +15423,66 @@
         "crypto"
       ],
       "summary": "Full-text DEX pair and token search",
+      "tags": [
+        "Crypto"
+      ],
+      "toolset": "crypto"
+    },
+    {
+      "description": "Every pool that trades the token on the chain, with the token's USD price in each pool, its liquidity and a low-liquidity flag. The summary uses only priced pools whose liquidity is at least min_liquidity_usd; spread_bps is (max - min) / min in basis points. Prices are pool quotes before fees, gas and slippage; not executable.",
+      "method": "GET",
+      "operation_id": "crypto_dex_spread",
+      "parameters": [
+        {
+          "description": "Blockchain slug (lowercase).",
+          "example": "ethereum",
+          "location": "query",
+          "name": "chain",
+          "required": true,
+          "schema": {
+            "description": "Blockchain slug (lowercase).",
+            "title": "Chain",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Token contract address to price across every pool on the chain.",
+          "example": "0x6982508145454Ce325dDbE47a25d4ec3d2311933",
+          "location": "query",
+          "name": "token",
+          "required": true,
+          "schema": {
+            "description": "Token contract address to price across every pool on the chain.",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Liquidity floor in USD. Pools below it are listed with low_liquidity true and excluded from min/max/median and spread_bps.",
+          "example": 10000,
+          "location": "query",
+          "name": "min_liquidity_usd",
+          "required": false,
+          "schema": {
+            "default": 10000,
+            "description": "Liquidity floor in USD. Pools below it are listed with low_liquidity true and excluded from min/max/median and spread_bps.",
+            "minimum": 0,
+            "title": "Min Liquidity Usd",
+            "type": "number"
+          }
+        }
+      ],
+      "path": "/api/v1/crypto/dex/spread",
+      "request_body_required": false,
+      "required_parameters": [
+        "chain",
+        "token"
+      ],
+      "source_family": "crypto",
+      "sources": [
+        "crypto"
+      ],
+      "summary": "Price spread for one token across DEX pools",
       "tags": [
         "Crypto"
       ],
@@ -30665,6 +30798,90 @@
         "forex"
       ],
       "summary": "Convert between currencies",
+      "tags": [
+        "Forex"
+      ],
+      "toolset": "forex"
+    },
+    {
+      "description": "Compare the same cross from two sources.\n\nThe direct rate is the pair as the first source quotes it. The implied rate\nis the same pair rebuilt from a second source through a third currency (the\npivot). `discrepancy_bps` is implied minus direct in basis points of the\ndirect rate, signed; a positive value means the second source's cross is\nhigher. Official sources are central-bank reference rates; `market` adds a\nSugra market book built from Sugra Finance FX pairs. Each side carries its\n`price_type` (reference or market) and its own `as_of`.\n\nWithin one book the pivot cancels algebraically; both legs are returned so\nthe path the source publishes is visible. Sources that do not quote the\npair are skipped. `stale` is true when the two dates are more than three\ndays apart or either date is missing.",
+      "method": "GET",
+      "operation_id": "forex_cross_check",
+      "parameters": [
+        {
+          "description": "Base currency (3-letter ISO 4217 code).",
+          "example": "USD",
+          "location": "query",
+          "name": "base",
+          "required": true,
+          "schema": {
+            "description": "Base currency (3-letter ISO 4217 code).",
+            "title": "Base",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Quote currency (3-letter ISO 4217 code).",
+          "example": "EUR",
+          "location": "query",
+          "name": "quote",
+          "required": true,
+          "schema": {
+            "description": "Quote currency (3-letter ISO 4217 code).",
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Third currency to build the implied cross through. Omit to let the second source use its own numeraire.",
+          "example": "GBP",
+          "location": "query",
+          "name": "pivot",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Third currency to build the implied cross through. Omit to let the second source use its own numeraire.",
+            "title": "Pivot"
+          }
+        },
+        {
+          "description": "Comma-separated sources to compare: bdi, cbu, nbg, ecb, nbp, market (the Sugra market book). At least two; the first that quotes the pair is the direct side.",
+          "example": "bdi,cbu",
+          "location": "query",
+          "name": "sources",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Comma-separated sources to compare: bdi, cbu, nbg, ecb, nbp, market (the Sugra market book). At least two; the first that quotes the pair is the direct side.",
+            "title": "Sources"
+          }
+        }
+      ],
+      "path": "/api/v1/forex/cross-check",
+      "request_body_required": false,
+      "required_parameters": [
+        "base",
+        "quote"
+      ],
+      "source_family": "forex",
+      "sources": [
+        "forex"
+      ],
+      "summary": "Cross-source discrepancy for one currency pair",
       "tags": [
         "Forex"
       ],
@@ -58668,7 +58885,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "The single resolved abuse contact for a resource via the RIPE Database abuse-contact resolver (policy RIPE-563): it walks the abuse-c -> role -> abuse-mailbox chain (and up the allocation hierarchy) and returns one email. By default also returns an independent RIPEstat abuse-contact-finder cross-check with an `agrees` flag. include_irt=true additionally surfaces the IRT / CSIRT object(s) registered for the resource (whois 'c' flag); empty when no incident-response team is registered.",
+      "description": "The single resolved abuse contact for a resource via the RIPE Database abuse-contact resolver (policy RIPE-563): it walks the abuse-c -> role -> abuse-mailbox chain (and up the allocation hierarchy) and returns one email. By default also returns an independent RIPEstat abuse-contact-finder cross-check with an `agrees` flag. include_irt=true additionally surfaces the IRT / CSIRT object(s) registered for an IP or prefix; empty for an ASN or when no incident-response team is registered.",
       "method": "GET",
       "operation_id": "network_abuse_contact_resource",
       "parameters": [
@@ -58697,13 +58914,13 @@
           }
         },
         {
-          "description": "Also surface the IRT/CSIRT object(s) for the resource (whois 'c' flag).",
+          "description": "Also surface the IRT/CSIRT object(s) registered for an IP or prefix.",
           "location": "query",
           "name": "include_irt",
           "required": false,
           "schema": {
             "default": false,
-            "description": "Also surface the IRT/CSIRT object(s) for the resource (whois 'c' flag).",
+            "description": "Also surface the IRT/CSIRT object(s) registered for an IP or prefix.",
             "title": "Include Irt",
             "type": "boolean"
           }
@@ -60592,7 +60809,7 @@
       "toolset": "network"
     },
     {
-      "description": "Every object in the RIPE Database whose mnt-by: is this maintainer - the operator footprint controlled by one mntner (resources, routes, contacts, and more). Inverse lookup on the mnt-by attribute; no type filter, so all protected object types are returned (bound by limit). Upstream registry: 'global' (all RIRs via GRS, default) | ripe | ripe-nonauth | <rir>-grs.",
+      "description": "Every object in the RIPE Database whose mnt-by: is this maintainer - the operator footprint controlled by one mntner (resources, routes, sets, keys, organisations and more), except person and role contact objects. Inverse lookup on the mnt-by attribute (bound by limit). Upstream registry: 'global' (all RIRs via GRS, default) | ripe | ripe-nonauth | <rir>-grs.",
       "method": "GET",
       "operation_id": "network_maintainer_mntner_objects",
       "parameters": [
@@ -61661,7 +61878,7 @@
       "toolset": "network"
     },
     {
-      "description": "Raw RPSL registry objects for an IP, prefix, ASN, organisation-id, or free-text handle/name, straight from the RIPE Database (rest.db.ripe.net) - the authoritative registry, not the RIPEstat aggregate. Defaults to source=global, which fans one query across all five RIRs via the GRS mirrors (plus the live RIPE source and ripe-nonauth) so a resource in any region resolves; narrow to a single source (ripe, ripe-nonauth, arin-grs, apnic-grs, lacnic-grs, afrinic-grs, ripe-grs, radb-grs, jpirr-grs) when you want one registry's view. Object type is inferred from the resource (ASN->aut-num, ORG-id->organisation, IP/prefix->inet[6]num).",
+      "description": "Raw RPSL registry objects for an IP, prefix, ASN, organisation-id, or free-text handle/name, straight from the RIPE Database (rest.db.ripe.net) - the authoritative registry, not the RIPEstat aggregate. Defaults to source=global, which fans one query across all five RIRs via the GRS mirrors (plus the live RIPE source and ripe-nonauth) so a resource in any region resolves; narrow to a single source (ripe, ripe-nonauth, arin-grs, apnic-grs, lacnic-grs, afrinic-grs, ripe-grs, radb-grs, jpirr-grs) when you want one registry's view. Object type is inferred from the resource (ASN->aut-num, ORG-id->organisation, IP/prefix->inet[6]num). Person and role contact objects are not returned.",
       "method": "GET",
       "operation_id": "network_whois_resource",
       "parameters": [
@@ -67768,6 +67985,24 @@
         "Environment"
       ],
       "toolset": "environment"
+    },
+    {
+      "description": "Hand-matched binary questions quoted on Polymarket and Kalshi side by side, with each venue's YES/NO price, the implied-probability difference in points and basis points, a resolution note where the wording differs, and the fees caveat. NO is 1 minus YES. Quotes, not executable; fees are not netted.",
+      "method": "GET",
+      "operation_id": "predictions_cross_venue",
+      "parameters": [],
+      "path": "/api/v1/predictions/cross-venue",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "predictions",
+      "sources": [
+        "predictions"
+      ],
+      "summary": "Cross-venue prediction market discrepancy",
+      "tags": [
+        "Predictions"
+      ],
+      "toolset": "predictions"
     },
     {
       "description": "Browse prediction market events from Polymarket. Events contain one or more markets (binary outcome questions). Prices represent implied probabilities (0.65 = 65% chance).",
@@ -90883,6 +91118,54 @@
       "toolset": "markets"
     },
     {
+      "description": "Front dated contract against a hand-mapped spot instrument, plus the price difference between each consecutive pair of listed contracts. basis_abs is the front contract price minus the spot price, and basis_pct is that difference as a percentage of spot; a positive number means the front trades above spot. Each calendar spread is the far contract price minus the near one. Energy roots use the daily EIA spot, which carries its own date and a stale flag; VX prices the chain from the exchange's daily settlement values (price_type=settlement). Quotes, not executable; fees, funding and execution costs are not included.",
+      "method": "GET",
+      "operation_id": "futures_root_basis",
+      "parameters": [
+        {
+          "description": "Futures root symbol.",
+          "example": "ES",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Futures root symbol.",
+            "title": "Root",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Maximum consecutive expirations to use for the front contract and the calendar spreads.",
+          "example": 6,
+          "location": "query",
+          "name": "max_contracts",
+          "required": false,
+          "schema": {
+            "default": 6,
+            "description": "Maximum consecutive expirations to use for the front contract and the calendar spreads.",
+            "maximum": 36,
+            "minimum": 1,
+            "title": "Max Contracts",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}/basis",
+      "request_body_required": false,
+      "required_parameters": [
+        "root"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Futures basis and calendar spreads",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
       "description": "Dated-contract chain for a futures root: expiration, last price, open interest and volume per contract, front to back. Volatility roots (VX) list monthly AND weekly contracts (weekly flag) on a settlement basis.",
       "keywords": [
         "wti crude oil",
@@ -99310,5 +99593,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "3077625f277475b0b825639c33256bd68ccbf57b18a1e7a6eb2d1cc04703b188"
+  "spec_sha256": "ef1661f0a3f2fdfca76947456da931d44a45b5a203cbf15dad57f67535754b6a"
 }
