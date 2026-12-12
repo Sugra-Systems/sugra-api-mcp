@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-12-12T09:14:20Z",
+  "built_at": "2026-12-12T10:38:21Z",
   "endpoint_count": 1679,
   "endpoints": [
     {
@@ -95516,7 +95516,7 @@
           "required": true,
           "schema": {
             "description": "Stock, ETF or index ticker symbol, for example BRK-B, ^GSPC or OR.PA. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA). Not for currency pairs or futures.",
-            "pattern": "^(?:\\^?[A-Za-z0-9]{1,10}(?:[.-][A-Za-z0-9]{1,4})?|[A-Za-z0-9]{6,20}\\.[Mm][Ee])$",
+            "pattern": "^(?:\\^?[A-Za-z0-9]{1,10}(?:[.-][A-Za-z0-9]{1,4})?|[A-Za-z0-9]{6,20}\\.[Mm][Ee]|[A-Za-z0-9]{1,15}(?:\\.[A-Za-z0-9]{1,10}){1,2}\\.[Mm][Ee])$",
             "title": "Symbol",
             "type": "string"
           }
@@ -99790,5 +99790,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "ff95967c7f9c7a0f95bf765843125fd43e45bf39a1a8ca17b97026093ad4f502"
+  "spec_sha256": "565022ac005b060b4eb6d56d935107cf6d478d34e52e43829cb4a0084b6e184b"
 }
