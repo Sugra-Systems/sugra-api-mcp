@@ -242,6 +242,7 @@ SOURCE_COUNTRY_PREFIXES: dict[str, str] = {
     "central_banks_bcra_": "AR",
     "central_banks_bcrp_": "PE",
     "central_banks_sarb_": "ZA",
+    "central_banks_nbb_": "BE",
     # No trailing underscore: "forex_cbr_" missed forex_cbr itself, the
     # latest Bank of Russia rates.
     "forex_cbr": "RU",
@@ -291,11 +292,15 @@ SOURCE_COUNTRY_PREFIXES: dict[str, str] = {
     # "consumer confidence", "Czech consumer confidence" and "Japan consumer
     # confidence".
     "gus_": "PL",
-    "statistical_agencies_cbs_": "NL",
+    # Statistics Netherlands and the Central Bureau of Statistics of Israel
+    # share the stem statistical_agencies_cbs_, so each takes its own.
+    "statistical_agencies_cbs_confidence_": "NL",
+    "statistical_agencies_cbs_israel_": "IL",
     "statistical_agencies_czso_": "CZ",
     "statistical_agencies_dst_": "DK",
     "statistical_agencies_nier_": "SE",
     "macro_consumer_sentiment_switzerland": "CH",
+    "macro_consumer_confidence_canada_weekly": "CA",
     "macro_manufacturing_survey_us_south_atlantic": "US",
     # One country's sources bundled by the 2026-11-27 resync, each served
     # under one API path of its own. Untagged, the Bank of Russia's household

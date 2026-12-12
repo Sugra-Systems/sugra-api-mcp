@@ -2,7 +2,7 @@
 
 fetch_data ran only the top search hit, so params meant for another hit were
 refused with unknown_parameters: "Bitcoin price" with coin_id hit an operation
-that takes no params at all. Another hit within the first six now runs
+that takes no params at all. Another hit within the first eight now runs
 instead, but only on evidence: a sent key the top hit does not declare, that
 is no misspelling of one of its names, and that at most eight operations
 declare. The hit must be a GET, declare every sent key, not be an open-query
@@ -72,9 +72,9 @@ async def test_a_rare_key_of_another_hit_runs_that_hit(monkeypatch) -> None:
     assert result["meta"]["endpoint"] == "/api/v1/crypto/bitcoin/price"
 
 
-async def test_the_window_reaches_the_sixth_hit(monkeypatch) -> None:
-    """The plan said the first three; the history operation ranks sixth."""
-    assert _ranks("Bitcoin price history").index("crypto_coin_id_history") == 5
+async def test_the_window_reaches_the_seventh_hit(monkeypatch) -> None:
+    """The plan said the first three; the history operation ranks seventh."""
+    assert _ranks("Bitcoin price history").index("crypto_coin_id_history") == 6
     client = _client(monkeypatch)
 
     result = await gateway.fetch_data(
@@ -119,7 +119,7 @@ async def test_limit_alone_never_moves_the_selection(monkeypatch) -> None:
 
 
 async def test_a_misspelled_key_keeps_did_you_mean(monkeypatch) -> None:
-    """vs_currency is rare and the sixth hit declares it, but it reads as currency."""
+    """vs_currency is rare and the seventh hit declares it, but it reads as currency."""
     client = _client(monkeypatch)
 
     result = await gateway.fetch_data(

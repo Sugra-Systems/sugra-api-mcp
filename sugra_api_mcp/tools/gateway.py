@@ -678,8 +678,9 @@ def _closest_declared(key: str, accepted: list[str]) -> str | None:
 
 # fetch_data selection. The search window is wider than the candidate list the
 # payloads carry: "Bitcoin price history" with coin_id and days finds the
-# operation that declares both at rank 6, below the derivatives mark price.
-_SELECTION_WINDOW = 6
+# operation that declares both at rank 7, below the derivatives mark price and
+# the on-chain metrics that name bitcoin in their asset parameter.
+_SELECTION_WINDOW = 8
 _CANDIDATE_LIST = 3
 # A key at most this many operations declare is evidence of which operation
 # the caller means. A common one (limit, symbol, start_date) is not: hundreds
@@ -1414,7 +1415,7 @@ async def fetch_data(
             }
 
         # Every payload below lists the first three hits, as before the
-        # selection window grew to six.
+        # selection window grew.
         candidates = results[:_CANDIDATE_LIST]
         top_match = _hit_operation_id(results[0])
         endpoint = None

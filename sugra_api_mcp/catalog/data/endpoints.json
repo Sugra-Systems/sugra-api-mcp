@@ -1,6 +1,6 @@
 {
-  "built_at": "2026-12-05T11:57:33Z",
-  "endpoint_count": 1670,
+  "built_at": "2026-12-12T09:14:20Z",
+  "endpoint_count": 1679,
   "endpoints": [
     {
       "description": "Pre-configured key Australian datasets: CPI, GDP, Labour, Trade, Retail, Wages, Population.",
@@ -10777,6 +10777,79 @@
       "toolset": "central_banks"
     },
     {
+      "description": "Belgium's national consumer confidence indicator and its four forecast balances from the National Bank of Belgium, monthly, in balance points, unaltered. It is not the European Commission's harmonized indicator; source: National Bank of Belgium, and the figures are also free on nbb.be.",
+      "method": "GET",
+      "operation_id": "central_banks_nbb_consumer_confidence",
+      "parameters": [
+        {
+          "description": "CCI (the consumer confidence indicator), FES, FUN, FFS or FSH. Omit for all five.",
+          "location": "query",
+          "name": "indicator",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CCI (the consumer confidence indicator), FES, FUN, FFS or FSH. Omit for all five.",
+            "title": "Indicator"
+          }
+        },
+        {
+          "description": "First month: 2025 or 2025-01.",
+          "location": "query",
+          "name": "start_period",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First month: 2025 or 2025-01.",
+            "title": "Start Period"
+          }
+        },
+        {
+          "description": "Last month: 2026 or 2026-10.",
+          "location": "query",
+          "name": "end_period",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last month: 2026 or 2026-10.",
+            "title": "End Period"
+          }
+        }
+      ],
+      "path": "/api/v1/central-banks/nbb/consumer-confidence",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "central_banks",
+      "sources": [
+        "central_banks"
+      ],
+      "summary": "Belgium consumer confidence (National Bank of Belgium)",
+      "tags": [
+        "Central Banks & Monetary"
+      ],
+      "toolset": "central_banks"
+    },
+    {
       "description": "South African headline Consumer Price Index (CPI) year-over-year percentage change (monthly). Compiled by Statistics South Africa and republished by the South African Reserve Bank (SARB) as upstream code `CPI1000F`.",
       "method": "GET",
       "operation_id": "central_banks_sarb_cpi",
@@ -15127,7 +15200,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Active advertisement placements on the on-chain DEX market. Each record reports the advertised token (chain + address), the on-chain DEX page URL the ad targets, the ad type (e.g. tokenAd), impression count reported by upstream, and the ad publish date (ISO 8601 UTC). Useful for monitoring promoted tokens appearing on the on-chain DEX front page. Sourced from on-chain DEX data.",
+      "description": "Active advertisement placements on the on-chain DEX market. Each record reports the advertised token (chain + address), the ad type (e.g. tokenAd), impression count reported by upstream, and the ad publish date (ISO 8601 UTC). Useful for monitoring promoted tokens appearing on the on-chain DEX front page. Sourced from on-chain DEX data.",
       "method": "GET",
       "operation_id": "crypto_dex_ads_latest",
       "parameters": [],
@@ -15145,7 +15218,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Recent community-takeover events on the on-chain DEX market. A community takeover happens when a non-team group claims stewardship of an abandoned or rugged token and publishes a fresh profile page with new social links. Each record reports the token (chain + address), the new profile imagery and description, community-supplied links, and the claim timestamp (ISO 8601 UTC). Sourced from on-chain DEX data.",
+      "description": "Recent community-takeover events on the on-chain DEX market. A community takeover happens when a non-team group claims stewardship of an abandoned or rugged token and publishes a fresh profile page with new social links. Each record reports the token (chain + address), the new profile description, community-supplied links, and the claim timestamp (ISO 8601 UTC). Sourced from on-chain DEX data.",
       "method": "GET",
       "operation_id": "crypto_dex_community_takeovers_latest",
       "parameters": [],
@@ -15350,6 +15423,66 @@
         "crypto"
       ],
       "summary": "Full-text DEX pair and token search",
+      "tags": [
+        "Crypto"
+      ],
+      "toolset": "crypto"
+    },
+    {
+      "description": "Every pool that trades the token on the chain, with the token's USD price in each pool, its liquidity and a low-liquidity flag. The summary uses only priced pools whose liquidity is at least min_liquidity_usd; spread_bps is (max - min) / min in basis points. Prices are pool quotes before fees, gas and slippage; not executable.",
+      "method": "GET",
+      "operation_id": "crypto_dex_spread",
+      "parameters": [
+        {
+          "description": "Blockchain slug (lowercase).",
+          "example": "ethereum",
+          "location": "query",
+          "name": "chain",
+          "required": true,
+          "schema": {
+            "description": "Blockchain slug (lowercase).",
+            "title": "Chain",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Token contract address to price across every pool on the chain.",
+          "example": "0x6982508145454Ce325dDbE47a25d4ec3d2311933",
+          "location": "query",
+          "name": "token",
+          "required": true,
+          "schema": {
+            "description": "Token contract address to price across every pool on the chain.",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Liquidity floor in USD. Pools below it are listed with low_liquidity true and excluded from min/max/median and spread_bps.",
+          "example": 10000,
+          "location": "query",
+          "name": "min_liquidity_usd",
+          "required": false,
+          "schema": {
+            "default": 10000,
+            "description": "Liquidity floor in USD. Pools below it are listed with low_liquidity true and excluded from min/max/median and spread_bps.",
+            "minimum": 0,
+            "title": "Min Liquidity Usd",
+            "type": "number"
+          }
+        }
+      ],
+      "path": "/api/v1/crypto/dex/spread",
+      "request_body_required": false,
+      "required_parameters": [
+        "chain",
+        "token"
+      ],
+      "source_family": "crypto",
+      "sources": [
+        "crypto"
+      ],
+      "summary": "Price spread for one token across DEX pools",
       "tags": [
         "Crypto"
       ],
@@ -30665,6 +30798,90 @@
         "forex"
       ],
       "summary": "Convert between currencies",
+      "tags": [
+        "Forex"
+      ],
+      "toolset": "forex"
+    },
+    {
+      "description": "Compare the same cross from two sources.\n\nThe direct rate is the pair as the first source quotes it. The implied rate\nis the same pair rebuilt from a second source through a third currency (the\npivot). `discrepancy_bps` is implied minus direct in basis points of the\ndirect rate, signed; a positive value means the second source's cross is\nhigher. Official sources are central-bank reference rates; `market` adds a\nSugra market book built from Sugra Finance FX pairs. Each side carries its\n`price_type` (reference or market) and its own `as_of`.\n\nWithin one book the pivot cancels algebraically; both legs are returned so\nthe path the source publishes is visible. Sources that do not quote the\npair are skipped. `stale` is true when the two dates are more than three\ndays apart or either date is missing.",
+      "method": "GET",
+      "operation_id": "forex_cross_check",
+      "parameters": [
+        {
+          "description": "Base currency (3-letter ISO 4217 code).",
+          "example": "USD",
+          "location": "query",
+          "name": "base",
+          "required": true,
+          "schema": {
+            "description": "Base currency (3-letter ISO 4217 code).",
+            "title": "Base",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Quote currency (3-letter ISO 4217 code).",
+          "example": "EUR",
+          "location": "query",
+          "name": "quote",
+          "required": true,
+          "schema": {
+            "description": "Quote currency (3-letter ISO 4217 code).",
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Third currency to build the implied cross through. Omit to let the second source use its own numeraire.",
+          "example": "GBP",
+          "location": "query",
+          "name": "pivot",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Third currency to build the implied cross through. Omit to let the second source use its own numeraire.",
+            "title": "Pivot"
+          }
+        },
+        {
+          "description": "Comma-separated sources to compare: bdi, cbu, nbg, ecb, nbp, market (the Sugra market book). At least two; the first that quotes the pair is the direct side.",
+          "example": "bdi,cbu",
+          "location": "query",
+          "name": "sources",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Comma-separated sources to compare: bdi, cbu, nbg, ecb, nbp, market (the Sugra market book). At least two; the first that quotes the pair is the direct side.",
+            "title": "Sources"
+          }
+        }
+      ],
+      "path": "/api/v1/forex/cross-check",
+      "request_body_required": false,
+      "required_parameters": [
+        "base",
+        "quote"
+      ],
+      "source_family": "forex",
+      "sources": [
+        "forex"
+      ],
+      "summary": "Cross-source discrepancy for one currency pair",
       "tags": [
         "Forex"
       ],
@@ -52531,7 +52748,7 @@
       "toolset": "predictions"
     },
     {
-      "description": "CFTC-regulated prediction events with nested markets. Categories: Politics, Economics, Weather, Sports, Science, Finance, Culture. A status outside the four Kalshi values answers 422; a series ticker Kalshi refuses answers the status Kalshi used (400 or 404), never 503.",
+      "description": "CFTC-regulated prediction events with nested markets. Categories: Politics, Economics, Weather, Sports, Science, Finance, Culture. Market prices are in US cents per contract and volumes in contracts. A status outside the four Kalshi values answers 422; a series ticker Kalshi refuses answers the status Kalshi used (400 or 404), never 503.",
       "method": "GET",
       "operation_id": "kalshi_events",
       "parameters": [
@@ -52761,7 +52978,7 @@
       "toolset": "predictions"
     },
     {
-      "description": "Order book (yes/no price levels) for a specific market.",
+      "description": "Order book for one market: the bids for yes and the bids for no, each level a price in US cents and a size in contracts, lowest price first.",
       "method": "GET",
       "operation_id": "kalshi_orderbook_ticker",
       "parameters": [
@@ -53286,6 +53503,97 @@
       "toolset": "macro"
     },
     {
+      "description": "Sugra Macro: the latest week of Canada consumer confidence from a private polling firm's weekly survey, not an official statistic. Returns 21 rows (the headline index, its personal finances and expectations sub-indices, and the headline index by region, age, household income and home ownership) in index points from 0 to 100, where 50 is neutral.",
+      "method": "GET",
+      "operation_id": "macro_consumer_confidence_canada_weekly",
+      "parameters": [],
+      "path": "/api/v1/macro/consumer-confidence/canada/weekly",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "macro",
+      "sources": [
+        "macro"
+      ],
+      "summary": "Canada weekly consumer confidence, latest week",
+      "tags": [
+        "Economics"
+      ],
+      "toolset": "macro"
+    },
+    {
+      "description": "Sugra Macro: the weekly history of Canada consumer confidence for the row ids you name, one value per week ending date, from a private polling firm's weekly survey, not an official statistic. A new week appears within a day of the survey's weekly report.",
+      "method": "GET",
+      "operation_id": "macro_consumer_confidence_canada_weekly_history",
+      "parameters": [
+        {
+          "description": "Row id, or several separated by commas, for example national.headline or national.headline,region.ontario. Case-insensitive; the latest-week route lists all 21, and the default is national.headline.",
+          "location": "query",
+          "name": "rows",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Row id, or several separated by commas, for example national.headline or national.headline,region.ontario. Case-insensitive; the latest-week route lists all 21, and the default is national.headline.",
+            "title": "Rows"
+          }
+        },
+        {
+          "description": "First week ending date: 2026, 2026-01 or 2026-01-02.",
+          "location": "query",
+          "name": "start_week",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First week ending date: 2026, 2026-01 or 2026-01-02.",
+            "title": "Start Week"
+          }
+        },
+        {
+          "description": "Last week ending date: 2026, 2026-11 or 2026-11-06.",
+          "location": "query",
+          "name": "end_week",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last week ending date: 2026, 2026-11 or 2026-11-06.",
+            "title": "End Week"
+          }
+        }
+      ],
+      "path": "/api/v1/macro/consumer-confidence/canada/weekly/history",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "macro",
+      "sources": [
+        "macro"
+      ],
+      "summary": "Canada weekly consumer confidence history",
+      "tags": [
+        "Economics"
+      ],
+      "toolset": "macro"
+    },
+    {
       "description": "Sugra Macro: the Switzerland monthly consumer sentiment index (headline ks_i63_index_m) and its sub-indices, in points, with English labels. Each point carries the index value and, in a separate field, its standard deviation; the deviation is never served as the value. Seasonally unadjusted (na) and seasonally and calendar adjusted (csa) are two series and are never mixed: choose one with seas_adj. The monthly series are published unadjusted only today, so csa answers 404 until a seasonally adjusted monthly series is published. Live, cached for a day.",
       "method": "GET",
       "operation_id": "macro_consumer_sentiment_switzerland",
@@ -53461,7 +53769,7 @@
       "toolset": "macro"
     },
     {
-      "description": "Sugra Macro: the latest value per country of one country table, with its unit (points for the two confidence tables, percent for the corporate tax rate), its reference period, the previous value, and the producer where it is a government body or an intergovernmental organization. The answer carries the date of the snapshot and when it was read, so an old value shows as old. A table whose newest snapshot is more than 7 days old is refused with a 503 until it is refreshed.",
+      "description": "Sugra Macro: the latest value per country of one country table, with its unit (points for the two confidence tables, percent for the corporate tax rate), reference period, previous value, producer and snapshot date, refused with a 503 while the newest snapshot is more than 7 days old. In the consumer confidence table, the Belgium row is instead the National Bank of Belgium's national indicator, read from the NBB and left out when the NBB cannot be read.",
       "method": "GET",
       "operation_id": "macro_country_tables_table",
       "parameters": [
@@ -53516,7 +53824,7 @@
       "toolset": "macro"
     },
     {
-      "description": "Sugra Macro: the value of one country table for each reference period, per country, built from the daily snapshots of the last 400 days. Each point carries its unit and the date of the snapshot it was read from; where several snapshots state a value for the same period, the newest snapshot wins. A snapshot that failed its checks is skipped. History starts with the first snapshot built from official statistics, on or after 2026-11-21; earlier values are not served. Name the countries with country; narrow the periods with start_period and end_period.",
+      "description": "Sugra Macro: one country table's value for each reference period, for the countries named in country, from the daily snapshots of the last 400 days, each point with its unit and snapshot date; in the consumer confidence table, the Belgium series is instead the National Bank of Belgium's monthly national indicator, each point dated the day the NBB was read, and is left out when the NBB cannot be read. History starts with the first snapshot built from official statistics, on or after 2026-11-21; earlier values are not served.",
       "method": "GET",
       "operation_id": "macro_country_tables_table_history",
       "parameters": [
@@ -58668,7 +58976,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "The single resolved abuse contact for a resource via the RIPE Database abuse-contact resolver (policy RIPE-563): it walks the abuse-c -> role -> abuse-mailbox chain (and up the allocation hierarchy) and returns one email. By default also returns an independent RIPEstat abuse-contact-finder cross-check with an `agrees` flag. include_irt=true additionally surfaces the IRT / CSIRT object(s) registered for the resource (whois 'c' flag); empty when no incident-response team is registered.",
+      "description": "The single resolved abuse contact for a resource via the RIPE Database abuse-contact resolver (policy RIPE-563): it walks the abuse-c -> role -> abuse-mailbox chain (and up the allocation hierarchy) and returns one email. By default also returns an independent RIPEstat abuse-contact-finder cross-check with an `agrees` flag. include_irt=true additionally surfaces the IRT / CSIRT object(s) registered for an IP or prefix; empty for an ASN or when no incident-response team is registered.",
       "method": "GET",
       "operation_id": "network_abuse_contact_resource",
       "parameters": [
@@ -58697,13 +59005,13 @@
           }
         },
         {
-          "description": "Also surface the IRT/CSIRT object(s) for the resource (whois 'c' flag).",
+          "description": "Also surface the IRT/CSIRT object(s) registered for an IP or prefix.",
           "location": "query",
           "name": "include_irt",
           "required": false,
           "schema": {
             "default": false,
-            "description": "Also surface the IRT/CSIRT object(s) for the resource (whois 'c' flag).",
+            "description": "Also surface the IRT/CSIRT object(s) registered for an IP or prefix.",
             "title": "Include Irt",
             "type": "boolean"
           }
@@ -60592,7 +60900,7 @@
       "toolset": "network"
     },
     {
-      "description": "Every object in the RIPE Database whose mnt-by: is this maintainer - the operator footprint controlled by one mntner (resources, routes, contacts, and more). Inverse lookup on the mnt-by attribute; no type filter, so all protected object types are returned (bound by limit). Upstream registry: 'global' (all RIRs via GRS, default) | ripe | ripe-nonauth | <rir>-grs.",
+      "description": "Every object in the RIPE Database whose mnt-by: is this maintainer - the operator footprint controlled by one mntner (resources, routes, sets, keys, organisations and more), except person and role contact objects. Inverse lookup on the mnt-by attribute (bound by limit). Upstream registry: 'global' (all RIRs via GRS, default) | ripe | ripe-nonauth | <rir>-grs.",
       "method": "GET",
       "operation_id": "network_maintainer_mntner_objects",
       "parameters": [
@@ -61661,7 +61969,7 @@
       "toolset": "network"
     },
     {
-      "description": "Raw RPSL registry objects for an IP, prefix, ASN, organisation-id, or free-text handle/name, straight from the RIPE Database (rest.db.ripe.net) - the authoritative registry, not the RIPEstat aggregate. Defaults to source=global, which fans one query across all five RIRs via the GRS mirrors (plus the live RIPE source and ripe-nonauth) so a resource in any region resolves; narrow to a single source (ripe, ripe-nonauth, arin-grs, apnic-grs, lacnic-grs, afrinic-grs, ripe-grs, radb-grs, jpirr-grs) when you want one registry's view. Object type is inferred from the resource (ASN->aut-num, ORG-id->organisation, IP/prefix->inet[6]num).",
+      "description": "Raw RPSL registry objects for an IP, prefix, ASN, organisation-id, or free-text handle/name, straight from the RIPE Database (rest.db.ripe.net) - the authoritative registry, not the RIPEstat aggregate. Defaults to source=global, which fans one query across all five RIRs via the GRS mirrors (plus the live RIPE source and ripe-nonauth) so a resource in any region resolves; narrow to a single source (ripe, ripe-nonauth, arin-grs, apnic-grs, lacnic-grs, afrinic-grs, ripe-grs, radb-grs, jpirr-grs) when you want one registry's view. Object type is inferred from the resource (ASN->aut-num, ORG-id->organisation, IP/prefix->inet[6]num). Person and role contact objects are not returned.",
       "method": "GET",
       "operation_id": "network_whois_resource",
       "parameters": [
@@ -63982,7 +64290,7 @@
       "toolset": "trade"
     },
     {
-      "description": "Crypto assets available for on-chain analysis. 34 assets with daily network metrics on the free tier including BTC, ETH, XRP, ADA, DOGE, LTC, BNB, DOT, LINK, UNI, AAVE, and more. Source: Sugra Crypto on-chain feed.",
+      "description": "All crypto assets in the Sugra Crypto on-chain reference list, several thousand in total. Daily metrics are served for the major assets, such as BTC, ETH, XRP, ADA, DOGE and LTC.",
       "method": "GET",
       "operation_id": "onchain_assets",
       "parameters": [],
@@ -64432,7 +64740,7 @@
       "toolset": "digital_infra"
     },
     {
-      "description": "Catalog of 500+ on-chain metrics with full names, descriptions, categories, units, and data types. Use this to discover available metrics and understand what each one measures. 20 metrics available on free tier.",
+      "description": "Catalog of on-chain metrics with full names, descriptions, categories, units, and data types. Use it to look up what a metric measures. The per-asset routes serve a core set of these metrics at daily frequency.",
       "method": "GET",
       "operation_id": "onchain_catalog",
       "parameters": [],
@@ -64450,7 +64758,7 @@
       "toolset": "digital_infra"
     },
     {
-      "description": "61 cryptocurrency exchanges tracked by the Sugra Crypto market-coverage feed, including the major global venues.",
+      "description": "Cryptocurrency exchanges tracked by the Sugra Crypto market-coverage feed, including the major global venues.",
       "method": "GET",
       "operation_id": "onchain_exchanges",
       "parameters": [],
@@ -64473,13 +64781,13 @@
       "operation_id": "onchain_metrics_asset",
       "parameters": [
         {
-          "description": "Asset slug.",
-          "example": "bitcoin",
+          "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
+          "example": "btc",
           "location": "path",
           "name": "asset",
           "required": true,
           "schema": {
-            "description": "Asset slug.",
+            "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
             "title": "Asset",
             "type": "string"
           }
@@ -64521,13 +64829,13 @@
       "operation_id": "onchain_metrics_asset_exchange_flows",
       "parameters": [
         {
-          "description": "Asset slug.",
-          "example": "bitcoin",
+          "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
+          "example": "btc",
           "location": "path",
           "name": "asset",
           "required": true,
           "schema": {
-            "description": "Asset slug.",
+            "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
             "title": "Asset",
             "type": "string"
           }
@@ -64569,13 +64877,13 @@
       "operation_id": "onchain_metrics_asset_history_metric",
       "parameters": [
         {
-          "description": "Asset slug.",
-          "example": "bitcoin",
+          "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
+          "example": "btc",
           "location": "path",
           "name": "asset",
           "required": true,
           "schema": {
-            "description": "Asset slug.",
+            "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
             "title": "Asset",
             "type": "string"
           }
@@ -64630,13 +64938,13 @@
       "operation_id": "onchain_metrics_asset_mining",
       "parameters": [
         {
-          "description": "Asset slug.",
-          "example": "bitcoin",
+          "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
+          "example": "btc",
           "location": "path",
           "name": "asset",
           "required": true,
           "schema": {
-            "description": "Asset slug.",
+            "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
             "title": "Asset",
             "type": "string"
           }
@@ -64678,13 +64986,13 @@
       "operation_id": "onchain_metrics_asset_network",
       "parameters": [
         {
-          "description": "Asset slug.",
-          "example": "bitcoin",
+          "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
+          "example": "btc",
           "location": "path",
           "name": "asset",
           "required": true,
           "schema": {
-            "description": "Asset slug.",
+            "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
             "title": "Asset",
             "type": "string"
           }
@@ -64726,13 +65034,13 @@
       "operation_id": "onchain_metrics_asset_price",
       "parameters": [
         {
-          "description": "Asset slug.",
-          "example": "bitcoin",
+          "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
+          "example": "btc",
           "location": "path",
           "name": "asset",
           "required": true,
           "schema": {
-            "description": "Asset slug.",
+            "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
             "title": "Asset",
             "type": "string"
           }
@@ -64774,13 +65082,13 @@
       "operation_id": "onchain_metrics_asset_supply",
       "parameters": [
         {
-          "description": "Asset slug.",
-          "example": "bitcoin",
+          "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
+          "example": "btc",
           "location": "path",
           "name": "asset",
           "required": true,
           "schema": {
-            "description": "Asset slug.",
+            "description": "Asset ticker from /api/v1/onchain/assets, such as btc or eth; common names like bitcoin also work.",
             "title": "Asset",
             "type": "string"
           }
@@ -67768,6 +68076,24 @@
         "Environment"
       ],
       "toolset": "environment"
+    },
+    {
+      "description": "Hand-matched binary questions quoted on Polymarket and Kalshi side by side, with each venue's YES/NO price, the implied-probability difference in points and basis points, a resolution note where the wording differs, and the fees caveat. NO is 1 minus YES. Quotes, not executable; fees are not netted.",
+      "method": "GET",
+      "operation_id": "predictions_cross_venue",
+      "parameters": [],
+      "path": "/api/v1/predictions/cross-venue",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "predictions",
+      "sources": [
+        "predictions"
+      ],
+      "summary": "Cross-venue prediction market discrepancy",
+      "tags": [
+        "Predictions"
+      ],
+      "toolset": "predictions"
     },
     {
       "description": "Browse prediction market events from Polymarket. Events contain one or more markets (binary outcome questions). Prices represent implied probabilities (0.65 = 65% chance).",
@@ -78703,6 +79029,79 @@
         "statistics"
       ],
       "summary": "CBS consumer confidence series",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Israel's monthly consumer confidence from the Central Bureau of Statistics (CBS), Israel: the Consumer Confidence Indicator (series 19850), the new indicator (19946) and the index (19945). Source: Central Bureau of Statistics (CBS), Israel, www.cbs.gov.il.",
+      "method": "GET",
+      "operation_id": "statistical_agencies_cbs_israel_confidence_series",
+      "parameters": [
+        {
+          "description": "CBS series id: 19850 (the Consumer Confidence Indicator), 19946 (the new indicator) or 19945 (the index). Omit for all three.",
+          "location": "query",
+          "name": "indicator",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CBS series id: 19850 (the Consumer Confidence Indicator), 19946 (the new indicator) or 19945 (the index). Omit for all three.",
+            "title": "Indicator"
+          }
+        },
+        {
+          "description": "First month: 2025 or 2025-01.",
+          "location": "query",
+          "name": "start_period",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First month: 2025 or 2025-01.",
+            "title": "Start Period"
+          }
+        },
+        {
+          "description": "Last month: 2026 or 2026-10.",
+          "location": "query",
+          "name": "end_period",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last month: 2026 or 2026-10.",
+            "title": "End Period"
+          }
+        }
+      ],
+      "path": "/api/v1/statistical-agencies/cbs-israel-confidence/series",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "Israel consumer confidence (Central Bureau of Statistics)",
       "tags": [
         "Statistical Agencies"
       ],
@@ -90883,6 +91282,87 @@
       "toolset": "markets"
     },
     {
+      "description": "Front dated contract against a hand-mapped spot instrument, plus the price difference between each consecutive pair of listed contracts. basis_abs is the front contract price minus the spot price, and basis_pct is that difference as a percentage of spot; a positive number means the front trades above spot. Each calendar spread is the far contract price minus the near one. Energy roots use the daily EIA spot, which carries its own date and a stale flag; VX prices the chain from the exchange's daily settlement values (price_type=settlement). Quotes, not executable; fees, funding and execution costs are not included.",
+      "method": "GET",
+      "operation_id": "futures_root_basis",
+      "parameters": [
+        {
+          "description": "Futures root symbol.",
+          "example": "ES",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Futures root symbol.",
+            "title": "Root",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Maximum consecutive expirations to use for the front contract and the calendar spreads.",
+          "example": 6,
+          "location": "query",
+          "name": "max_contracts",
+          "required": false,
+          "schema": {
+            "default": 6,
+            "description": "Maximum consecutive expirations to use for the front contract and the calendar spreads.",
+            "maximum": 36,
+            "minimum": 1,
+            "title": "Max Contracts",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}/basis",
+      "request_body_required": false,
+      "required_parameters": [
+        "root"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Futures basis and calendar spreads",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "Implied yield and carry for the rates futures roots: ZT, ZF, ZN, ZB, UB, ZQ and SR3. Treasury futures answers carry the cheapest-to-deliver cash bond, its conversion factor, accrued interest, invoice price, gross basis, carry, net basis, implied repo rate and the CTD's cash and futures-implied yields with the gap in basis points. ZQ and SR3 answer with 100 minus the price: the implied average EFFR or compounded SOFR, with the New York Fed reference rate and, for ZQ, the FOMC decision dates in the contract month. Indicative, not executable; fees and execution costs are not included. Roots outside these seven answer 404.",
+      "method": "GET",
+      "operation_id": "futures_root_carry",
+      "parameters": [
+        {
+          "description": "Rates futures root: ZT, ZF, ZN, ZB, UB, ZQ or SR3.",
+          "example": "ZN",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Rates futures root: ZT, ZF, ZN, ZB, UB, ZQ or SR3.",
+            "title": "Root",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}/carry",
+      "request_body_required": false,
+      "required_parameters": [
+        "root"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Rates futures implied yield and carry",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
       "description": "Dated-contract chain for a futures root: expiration, last price, open interest and volume per contract, front to back. Volatility roots (VX) list monthly AND weekly contracts (weekly flag) on a settlement basis.",
       "keywords": [
         "wti crude oil",
@@ -95036,7 +95516,7 @@
           "required": true,
           "schema": {
             "description": "Stock, ETF or index ticker symbol, for example BRK-B, ^GSPC or OR.PA. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA). Not for currency pairs or futures.",
-            "pattern": "^\\^?[A-Za-z0-9]{1,10}(?:[.-][A-Za-z0-9]{1,4})?$",
+            "pattern": "^(?:\\^?[A-Za-z0-9]{1,10}(?:[.-][A-Za-z0-9]{1,4})?|[A-Za-z0-9]{6,20}\\.[Mm][Ee])$",
             "title": "Symbol",
             "type": "string"
           }
@@ -99310,5 +99790,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "3077625f277475b0b825639c33256bd68ccbf57b18a1e7a6eb2d1cc04703b188"
+  "spec_sha256": "ff95967c7f9c7a0f95bf765843125fd43e45bf39a1a8ca17b97026093ad4f502"
 }

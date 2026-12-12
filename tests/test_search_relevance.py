@@ -5288,12 +5288,18 @@ def test_the_oecd_indicator_keeps_its_own_questions(catalog, query: str) -> None
 # served under one API path.
 _CONFIDENCE_SOURCES = (
     ("gus_", "PL", "/api/v1/gus/"),
-    ("statistical_agencies_cbs_", "NL", "/api/v1/statistical-agencies/cbs-confidence/"),
+    ("statistical_agencies_cbs_confidence_", "NL",
+     "/api/v1/statistical-agencies/cbs-confidence/"),
+    ("statistical_agencies_cbs_israel_", "IL",
+     "/api/v1/statistical-agencies/cbs-israel-confidence/"),
+    ("central_banks_nbb_", "BE", "/api/v1/central-banks/nbb/"),
     ("statistical_agencies_czso_", "CZ", "/api/v1/statistical-agencies/czso/"),
     ("statistical_agencies_dst_", "DK", "/api/v1/statistical-agencies/dst-confidence/"),
     ("statistical_agencies_nier_", "SE",
      "/api/v1/statistical-agencies/nier-economic-tendency/"),
     ("macro_consumer_sentiment_switzerland", "CH", "/api/v1/macro/consumer-sentiment/switzerland"),
+    ("macro_consumer_confidence_canada_weekly", "CA",
+     "/api/v1/macro/consumer-confidence/canada/weekly"),
     ("macro_manufacturing_survey_us_south_atlantic", "US",
      "/api/v1/macro/manufacturing-survey/us-south-atlantic"),
 )
@@ -5358,6 +5364,9 @@ def test_the_latest_value_of_every_country_ranks_the_country_table_first(
     ("consumer confidence Poland", "gus_consumer_confidence", None),
     ("Netherlands consumer confidence", "statistical_agencies_cbs_confidence_series", None),
     ("Denmark consumer confidence", "statistical_agencies_dst_confidence_series", None),
+    ("Israel consumer confidence", "statistical_agencies_cbs_israel_confidence_series", None),
+    ("Belgium consumer confidence", "central_banks_nbb_consumer_confidence", None),
+    ("Canada consumer confidence", "macro_consumer_confidence_canada_weekly", None),
     # The three CZSO operations tie, ordered by id, behind the OECD indicator
     # and the two country tables: one of them ranks in the first five.
     ("Czech consumer confidence", "statistical_agencies_czso_", None),
@@ -5389,11 +5398,12 @@ def test_consumer_confidence_of_a_named_country_finds_no_other_countrys_survey(
     ("Statistics Poland consumer confidence", "gus_"),
     ("GUS consumer confidence", "gus_"),
     ("CBS consumer confidence", "statistical_agencies_cbs_"),
-    ("Statistics Netherlands consumer confidence", "statistical_agencies_cbs_"),
+    ("Statistics Netherlands consumer confidence", "statistical_agencies_cbs_confidence_"),
     ("Statistics Denmark consumer confidence", "statistical_agencies_dst_"),
     ("DST consumer confidence", "statistical_agencies_dst_"),
     ("Czech Statistical Office consumer confidence", "statistical_agencies_czso_"),
     ("NIER economic tendency", "statistical_agencies_nier_"),
+    ("National Bank of Belgium consumer confidence", "central_banks_nbb_"),
     ("Swiss consumer sentiment", "macro_consumer_sentiment_switzerland"),
 ])
 def test_a_confidence_question_that_names_its_source_ranks_that_source_first(
@@ -5668,10 +5678,11 @@ def test_the_eu_survey_answers_no_country_outside_its_places(catalog) -> None:
 
 
 @pytest.mark.parametrize("query,own", [
-    ("Netherlands consumer confidence", "statistical_agencies_cbs_"),
-    ("Statistics Netherlands consumer confidence", "statistical_agencies_cbs_"),
+    ("Netherlands consumer confidence", "statistical_agencies_cbs_confidence_"),
+    ("Statistics Netherlands consumer confidence", "statistical_agencies_cbs_confidence_"),
     ("Czech Statistical Office consumer confidence", "statistical_agencies_czso_"),
     ("Poland consumer confidence", "gus_"),
+    ("Belgium consumer confidence", "central_banks_nbb_"),
 ])
 def test_a_named_countrys_own_survey_ranks_above_the_eu_survey(
         catalog, query: str, own: str) -> None:
