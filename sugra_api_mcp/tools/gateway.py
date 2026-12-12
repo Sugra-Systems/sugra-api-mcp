@@ -617,10 +617,15 @@ def _params_limit_error(
     }
     if operation_id is not None:
         payload["operation_id"] = operation_id
+        where = "describe_endpoint(operation_id) lists every parameter this operation takes."
+    else:
+        where = (
+            "search_endpoints finds an operation and "
+            "describe_endpoint lists the parameters it takes."
+        )
     payload["elapsed_ms"] = 0
     payload["hint"] = (
-        f"Send at most {MAX_PARAMS} keys in params, keys with a null value included; "
-        "describe_endpoint(operation_id) lists every parameter an operation takes."
+        f"Send at most {MAX_PARAMS} keys in params, keys with a null value included; " + where
     )
     return payload
 

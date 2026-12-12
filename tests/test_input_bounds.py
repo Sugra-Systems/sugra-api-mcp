@@ -127,6 +127,7 @@ async def test_call_endpoint_refuses_a_params_map_past_the_bound(monkeypatch) ->
     assert payload["limit"] == gateway.MAX_PARAMS
     assert payload["actual"] == MANY
     assert payload["operation_id"] == "quotes_symbol_price"
+    assert "describe_endpoint" in payload["hint"]
     assert "key0" not in json.dumps(payload)
     assert client.calls == []
 
@@ -147,6 +148,9 @@ async def test_fetch_data_refuses_a_params_map_past_the_bound(monkeypatch) -> No
     assert payload["limit"] == gateway.MAX_PARAMS
     assert payload["actual"] == MANY
     assert "operation_id" not in payload
+    # The caller named no operation, so the hint names none it would need.
+    assert "operation_id" not in payload["hint"]
+    assert "search_endpoints" in payload["hint"]
     assert "key0" not in json.dumps(payload)
     assert client.calls == []
 
@@ -215,21 +219,62 @@ async def test_a_few_unknown_names_are_still_named(monkeypatch) -> None:
     assert client.calls == []
 
 
-def _array_schemas(schema: dict[str, Any]) -> list[dict[str, Any]]:
-    branches = [schema, *schema.get("anyOf", [])]
-    return [branch for branch in branches if branch.get("type") == "array"]
+_UNDECLARED_ITEMS = 32
 
 
-def test_every_typed_tool_has_room_for_its_arrays() -> None:
-    # Every argument once, plus each array's declared maxItems, or 32 items for
-    # an array that declares none.
+def _most_values(schema: dict[str, Any]) -> int:
+    """The values in the largest argument a schema takes, counted the way
+    typed._past_value_bound counts them: the value itself and every member at
+    any depth. An array with no maxItems is given _UNDECLARED_ITEMS items. A
+    schema with no type, an array with no items or an open object cannot be
+    measured and fails."""
+    branches = schema.get("anyOf", []) + schema.get("oneOf", [])
+    if branches:
+        return max(_most_values(branch) for branch in branches)
+    kinds = schema.get("type")
+    assert kinds, f"no type to measure: {schema}"
+    kinds = kinds if isinstance(kinds, list) else [kinds]
+    most = 1
+    if "array" in kinds:
+        items = schema.get("items")
+        assert isinstance(items, dict), f"no items to measure: {schema}"
+        most = max(most, 1 + schema.get("maxItems", _UNDECLARED_ITEMS) * _most_values(items))
+    if "object" in kinds:
+        assert schema.get("additionalProperties") is False, f"open object: {schema}"
+        members = schema.get("properties", {}).values()
+        most = max(most, 1 + sum(_most_values(member) for member in members))
+    return most
+
+
+@pytest.mark.parametrize(
+    ("schema", "most"),
+    [
+        ({"type": "string"}, 1),
+        ({"type": "array", "items": {"type": "string"}, "maxItems": 5}, 6),
+        ({"type": "array", "maxItems": 4,
+          "items": {"type": "array", "items": {"type": "integer"}, "maxItems": 3}}, 17),
+        ({"type": "object", "additionalProperties": False, "properties": {
+            "a": {"type": "string"},
+            "b": {"type": "array", "items": {"type": "string"}, "maxItems": 2}}}, 5),
+        ({"anyOf": [{"type": "string"},
+                    {"type": "array", "items": {"type": "integer"}, "maxItems": 7}]}, 8),
+        ({"type": ["array", "null"], "items": {"type": "integer"}}, 1 + _UNDECLARED_ITEMS),
+    ],
+)
+def test_the_room_walk_measures_nested_schemas(schema, most) -> None:
+    assert _most_values(schema) == most
+
+
+@pytest.mark.parametrize("schema", [{"type": "object"}, {"type": "array"}, {"$ref": "#/$defs/x"}])
+def test_the_room_walk_fails_on_what_it_cannot_measure(schema) -> None:
+    with pytest.raises(AssertionError):
+        _most_values(schema)
+
+
+def test_every_typed_tool_has_room_for_its_arguments() -> None:
     for tool in typed.typed_tools().values():
         properties = tool.tool.inputSchema["properties"]
-        needed = len(properties) + sum(
-            array.get("maxItems", 32)
-            for schema in properties.values()
-            for array in _array_schemas(schema)
-        )
+        needed = sum(_most_values(schema) for schema in properties.values())
         assert needed <= typed.MAX_ARGUMENT_VALUES, (tool.name, needed)
 
 
