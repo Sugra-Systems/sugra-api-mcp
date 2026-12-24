@@ -202,9 +202,8 @@ def _contract_instrument(match: re.Match[str], operations: tuple[str, ...]) -> I
 
 
 def _pair_symbol(base: str, quote: str) -> str:
-    # The offshore yuan is quoted per US dollar whichever way the query writes
-    # it: CNHUSD=X answered one daily bar where CNH=X answered 118 hourly
-    # ones (2026-12-25).
+    # The offshore yuan is quoted in yuan per US dollar, the way the market
+    # quotes it, whichever way the query writes the pair.
     if {base, quote} == {"USD", _OFFSHORE}:
         return f"{_OFFSHORE}=X"
     return f"{quote}=X" if base == "USD" else f"{base}{quote}=X"
