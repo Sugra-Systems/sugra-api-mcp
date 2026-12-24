@@ -80,6 +80,8 @@ def test_brent_lists_the_next_calendar_month() -> None:
     ("usd/cnh hourly chart", ["CNH=X"]),
     ("EURUSD", ["EURUSD=X"]),
     ("eurusd spot price", ["EURUSD=X"]),
+    # A pair of the US dollar against another currency is that currency's code.
+    ("USDJPY and usdrub", ["JPY=X", "RUB=X"]),
     ("EURRUB and GBPUSD", ["EURRUB=X", "GBPUSD=X"]),
     # The offshore yuan is quoted per US dollar whichever way it is written.
     ("CNH/USD spot", ["CNH=X"]),
