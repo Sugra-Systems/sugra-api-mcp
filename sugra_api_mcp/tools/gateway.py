@@ -1109,6 +1109,31 @@ async def call_endpoint(
     )
 
 
+# The quote operations of a listed symbol refuse a currency pair (=X) or a
+# currency future (=F) with a 400 that names no route to them, while the
+# chart serves their bars and the batch quotes their current quote: an agent
+# that met that 400 concluded the pair had no data.
+_LISTED_QUOTE_OPERATIONS = frozenset({"quotes_symbol_price", "quotes_symbol_historical"})
+_PAIR_SYMBOL_HINT = (
+    "A currency pair (=X) or a currency future (=F) is served by "
+    "market_chart_symbol (price bars) and market_batch_quotes (current quote), "
+    "not by this operation: call one of those with the same symbol."
+)
+
+
+def _pair_symbol_hint(
+    operation_id: str, params: dict[str, Any], payload: dict[str, Any]
+) -> dict[str, Any]:
+    """The error payload, with the route to a pair's or a currency future's
+    data when a quote operation refused that symbol."""
+    symbol = params.get("symbol")
+    if (operation_id in _LISTED_QUOTE_OPERATIONS and payload.get("status_code") == 400
+            and isinstance(symbol, str) and symbol.upper().endswith(("=X", "=F"))
+            and "retry_hint" not in payload):
+        return {**payload, "retry_hint": _PAIR_SYMBOL_HINT}
+    return payload
+
+
 async def call_operation(
     operation_id: str,
     params: dict[str, Any] | None = None,
@@ -1227,7 +1252,7 @@ async def call_operation(
             # elapsed_ms}. The "no data key" guard mirrors entities._is_error:
             # a success envelope always carries data, so a hypothetical 200
             # partial payload with both keys still gets shaped normally.
-            return _enforce_size_limit(payload, path)
+            return _enforce_size_limit(_pair_symbol_hint(operation_id, clean_params, payload), path)
 
         # Shaping and the size gate run on the shaping pool, never on the
         # event loop; a full pool answers server_busy. The wait is bounded
@@ -1504,10 +1529,20 @@ async def fetch_data(
                 needs["query_countries"] = gap.countries
                 needs["hint"] += (
                     f" The query names {', '.join(gap.countries)} (ISO2), and without "
-                    f"`{gap.parameter}` this operation is not filtered to it: set "
                     f"`{gap.parameter}` in the format its parameter_examples entry shows. "
                     f"If that param is not the place the query means, run the operation "
                     f"with call_endpoint(operation_id, params) instead."
+                )
+            # The symbols of the instruments the query names, read from the
+            # selected operation's search hit (catalog.instruments).
+            symbols = next((hit.get("instruments") for hit in results
+                            if isinstance(hit, dict) and hit.get("operation_id") == operation_id), None)
+            if symbols and ("symbol" in missing or "symbols" in missing):
+                needs["query_instruments"] = symbols
+                needs["hint"] += (
+                    " The query names the instruments in `query_instruments`: pass a "
+                    "`symbol` value of theirs as `symbol`, or several comma-separated "
+                    "as `symbols`."
                 )
             return needs
 

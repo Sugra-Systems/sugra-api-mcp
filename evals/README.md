@@ -35,7 +35,7 @@ the API unit tests (prod-sugra-ai-API `tests/test_agent_compose.py`).
 ## Golden-query eval (agent-driven scorecard)
 
 ```bash
-python -m evals.agent_eval            # all 29 queries
+python -m evals.agent_eval            # all 34 queries
 python -m evals.agent_eval --ids C5,E2
 ```
 
@@ -57,4 +57,4 @@ failures.
 
 Quota note: a full run consumes roughly 60-100 request units of the test key's
 daily quota (composed recipes cost 1-2 units per call) plus Anthropic tokens
-for ~29 agent loops and 29 judge calls.
+for ~34 agent loops and 34 judge calls.
