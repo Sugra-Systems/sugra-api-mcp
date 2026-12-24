@@ -79,7 +79,15 @@ def test_brent_lists_the_next_calendar_month() -> None:
     ("offshore yuan", ["CNH=X"]),
     ("usd/cnh hourly chart", ["CNH=X"]),
     ("EURUSD", ["EURUSD=X"]),
+    ("eurusd spot price", ["EURUSD=X"]),
     ("EURRUB and GBPUSD", ["EURRUB=X", "GBPUSD=X"]),
+    # The offshore yuan is quoted per US dollar whichever way it is written.
+    ("CNH/USD spot", ["CNH=X"]),
+    ("cnhusd", ["CNH=X"]),
+    # A root or a .ME symbol beside a word in capitals: no share.
+    ("FORTS Si EURO futures price", ["SiH7.ME"]),
+    ("SiH7.ME vs NVDA", ["SiH7.ME"]),
+    ("Russian stocks SBER GAZP", ["SBER.ME", "GAZP.ME"]),
     ("CME USD/CNH futures", ["CNH=F"]),
     ("USDCNH futures", ["CNH=F"]),
     ("EUR/USD futures CME", ["6E=F"]),
@@ -110,6 +118,9 @@ def test_the_instruments_a_query_names(query: str, expected: list[str]) -> None:
     # Words of four or five capitals are no share code off the exchange.
     "AAPL price",
     "NVDA earnings",
+    # A pair in a mixed case is a word.
+    "UsdCnh",
+    "Eurusd",
 ])
 def test_names_that_are_no_listed_instrument(query: str) -> None:
     assert _symbols(query) == []
@@ -134,6 +145,13 @@ def test_a_query_for_a_series_takes_the_history_first() -> None:
 def test_a_pair_takes_the_chart_then_the_batch_quotes() -> None:
     [pair] = detect_instruments("USDCNH", CHRISTMAS)
     assert pair.operations == ("market_chart_symbol", "market_batch_quotes")
+
+
+def test_a_pair_is_labelled_the_way_its_symbol_quotes_it() -> None:
+    [reversed_pair] = detect_instruments("CNH/USD spot", CHRISTMAS)
+    assert reversed_pair.entry() == {"symbol": "CNH=X", "instrument": "USD/CNH spot rate"}
+    [future] = detect_instruments("EUR/USD futures CME", CHRISTMAS)
+    assert future.entry() == {"symbol": "6E=F", "instrument": "EUR/USD futures, front month"}
 
 
 def test_no_served_text_names_an_exchange_or_a_supplier() -> None:

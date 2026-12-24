@@ -90,8 +90,9 @@ _CONTRACT_RE = re.compile(r"\b(Si|SI|si|Eu|CR|Cr|cr|RI|MX|BR)([FGHJKMNQUVXZ])(\d
 _WORD_RE = re.compile(r"[A-Za-z0-9_]+")
 _SHARE_RE = re.compile(r"\b[A-Z]{4,5}\b")
 
-# A pair written as one word, the way a trader writes it (USDCNH, EURUSD).
-_JOINED_PAIR_RE = re.compile(r"\b([A-Z]{3})([A-Z]{3})\b")
+# A pair written as one word, the way a trader writes it (USDCNH, EURUSD,
+# eurusd): in capitals or in lower case, never in a mixed case.
+_JOINED_PAIR_RE = re.compile(r"\b(?:([A-Z]{3})([A-Z]{3})|([a-z]{3})([a-z]{3}))\b")
 # A pair written with a separator (USD/CNH, USD-CNH, USD CNH). A lookahead,
 # so that a word before the pair cannot take its first code: "<word> USD/CNH"
 # read "<word> USD" and left "CNH" alone.
@@ -117,12 +118,14 @@ _SERIES_WORDS: frozenset[str] = frozenset({
     "history", "historical", "chart", "charts", "candles", "candle", "bars", "ohlc",
     "ohlcv", "hourly", "intraday", "series", "timeseries",
 })
-# Capitalized words of four or five letters that are no share code beside
-# the exchange's words.
+# Words of four or five capitals that are no share code beside the
+# exchange's name.
 _NOT_A_SHARE: frozenset[str] = frozenset({
-    "MOEX", "FORTS", "IMOEX", "SPOT", "SPREAD", "PRICE", "QUOTE", "DAILY", "WHAT",
-    "SHOW", "OFFSHORE", "INDEX", "FUTURE", "BOND", "BONDS", "OHLC", "OHLCV", "HOUR",
-    "WEEK", "YEAR", "TODAY", "LAST", "NEXT", "FRONT", "RUSSIA",
+    "MOEX", "FORTS", "IMOEX", "SPOT", "PRICE", "QUOTE", "DAILY", "WHAT", "SHOW",
+    "INDEX", "BOND", "BONDS", "OHLC", "OHLCV", "HOUR", "WEEK", "YEAR", "TODAY", "LAST",
+    "NEXT", "FRONT", "EURO", "EUROS", "RUBLE", "ROUBLE", "YUAN", "RATE", "RATES", "CHART",
+    "BRENT", "CRUDE", "STOCK", "SHARE", "YIELD", "TREND", "MONTH", "PRICES", "VALUE",
+    "TOTAL", "SPOTS", "CLOSE", "OPEN", "HIGH", "VWAP", "SHARES", "STOCKS",
 })
 
 
@@ -199,6 +202,11 @@ def _contract_instrument(match: re.Match[str], operations: tuple[str, ...]) -> I
 
 
 def _pair_symbol(base: str, quote: str) -> str:
+    # The offshore yuan is quoted per US dollar whichever way the query writes
+    # it: CNHUSD=X answered one daily bar where CNH=X answered 118 hourly
+    # ones (2026-12-25).
+    if {base, quote} == {"USD", _OFFSHORE}:
+        return f"{_OFFSHORE}=X"
     return f"{quote}=X" if base == "USD" else f"{base}{quote}=X"
 
 
@@ -264,19 +272,20 @@ def detect_instruments(query: str, today: date) -> list[Instrument]:
         elif on_exchange and text.upper() == "OFZ":
             add(Instrument(_OFZ_EXAMPLE, "OFZ bond 26238; each issue is SU<issue>RMFS<n>.ME",
                            listed_operations, text, position=word.start()))
-    if on_exchange:
+    # A share code only beside the exchange's name: a root or a .ME symbol
+    # alone does not make every word in capitals a share.
+    if _EXCHANGE_WORDS_RE.search(query):
         for match in _SHARE_RE.finditer(query):
             text = match.group()
             if (match.start() in claimed or text in _NOT_A_SHARE or text in _NON_TICKER_WORDS
-                    or text in _PERPETUALS or text in _INDEX_CODES
-                    or _JOINED_PAIR_RE.fullmatch(text)):
+                    or text in _PERPETUALS or text in _INDEX_CODES):
                 continue
             add(Instrument(f"{text}.ME", "listed share", listed_operations,
                            text, position=match.start()))
 
     pairs: list[tuple[str, str, int, str]] = []
     for match in _JOINED_PAIR_RE.finditer(query):
-        base, quote = match.group(1), match.group(2)
+        base, quote = match.group().upper()[:3], match.group().upper()[3:]
         if base in _PAIR_CURRENCIES and quote in _PAIR_CURRENCIES and base != quote:
             pairs.append((base, quote, match.start(), match.group()))
     named_exchange = bool(_FUTURES_EXCHANGE_RE.search(query))
@@ -295,7 +304,8 @@ def detect_instruments(query: str, today: date) -> list[Instrument]:
         future = _DOLLAR_FUTURES.get(quote) if base == "USD" else (
             _DOLLAR_FUTURES.get(base) if quote == "USD" else None)
         if not wants_future or future is None or _SPOT_RE.search(query):
-            add(Instrument(_pair_symbol(base, quote), f"{base}/{quote} spot rate", _PAIR_OPERATIONS,
+            quoted = "USD/CNH" if {base, quote} == {"USD", _OFFSHORE} else f"{base}/{quote}"
+            add(Instrument(_pair_symbol(base, quote), f"{quoted} spot rate", _PAIR_OPERATIONS,
                            name, position=position))
         if wants_future and future is not None:
             currency = quote if base == "USD" else base

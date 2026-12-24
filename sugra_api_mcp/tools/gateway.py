@@ -1529,6 +1529,7 @@ async def fetch_data(
                 needs["query_countries"] = gap.countries
                 needs["hint"] += (
                     f" The query names {', '.join(gap.countries)} (ISO2), and without "
+                    f"`{gap.parameter}` this operation is not filtered to it: set "
                     f"`{gap.parameter}` in the format its parameter_examples entry shows. "
                     f"If that param is not the place the query means, run the operation "
                     f"with call_endpoint(operation_id, params) instead."
