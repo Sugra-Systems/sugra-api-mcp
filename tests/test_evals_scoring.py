@@ -7,7 +7,18 @@ tool names, contract flags) and the deterministic selection/aggregation logic.
 
 from __future__ import annotations
 
-from evals.scoring import GATEWAY_TOOLS, KNOWN_TOOLS, aggregate, load_manifest, selection_ok
+import pytest
+
+from evals.scoring import (
+    GATEWAY_TOOLS,
+    KNOWN_TOOLS,
+    aggregate,
+    fits_or_names,
+    load_manifest,
+    selection_ok,
+)
+from evals.smoke_live import LARGE_LISTS
+from sugra_api_mcp.catalog.loader import load_catalog
 
 EXPECTED_QUERY_COUNT = 34  # M0 set minus deferred B8, plus D6/D7 entity_sources discoverability, plus F1-F3 listed instruments
 
@@ -69,6 +80,34 @@ def test_selection_alt_sets_and_forbidden():
 def test_selection_extra_tools_are_harmless():
     spec = {"required_tools": ["get_snapshot"]}
     assert selection_ok(spec, ["search_endpoints", "resolve_entity", "get_snapshot"])
+
+
+def _cut(hint: str) -> dict:
+    return {"data": [], "meta": {"truncated": {"retry_hint": hint}}}
+
+
+@pytest.mark.parametrize(
+    ("result", "names", "expected"),
+    [
+        ({"data": [1], "meta": {}}, ["sector"], True),
+        (_cut("pass a filter in params.sector"), ["sector"], True),
+        (_cut("pass params.limit=3"), ["sector"], False),
+        ({"error": "response_too_large", "message": "a lower params.markets_limit"}, ["markets_limit"], True),
+        ({"error": "response_too_large", "message": "about 9 characters"}, ["markets_limit"], False),
+        ({"error": "upstream_timeout", "message": "params.sector"}, ["sector"], False),
+        (_cut("The source returns this whole dataset in one response."), [], True),
+        (_cut("pass params.limit=3"), [], False),
+        (None, [], False),
+    ],
+)
+def test_a_large_answer_fits_or_names_what_narrows_it(result, names, expected):
+    assert fits_or_names(result, names) is expected
+
+
+def test_the_large_lists_are_catalog_operations_with_those_parameters():
+    for operation_id, names in LARGE_LISTS.items():
+        declared = {parameter.name for parameter in load_catalog().get(operation_id).parameters}
+        assert set(names) <= declared if names else not declared
 
 
 def test_aggregate_buckets_and_failed_ids():

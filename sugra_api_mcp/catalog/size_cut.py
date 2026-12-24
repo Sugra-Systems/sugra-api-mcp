@@ -31,6 +31,14 @@ result measured again, at most MAX_SHRINK_PASSES times. When those run out,
 the cut that keeps one record of each list is measured once more before the
 response is refused.
 
+Price bars are written shorter first: when the response does not fit, a list
+of bars becomes compact rows, the column names once and a row of values per
+bar (``bar_rows.as_rows``), wherever that is shorter. A year of daily bars
+fits the cap that way, so nothing is cut and there is no notice; the table
+says itself how to read it. When even the rows do not fit, they are what is
+cut, and ``path`` is theirs (``data.data.rows``). A response that fits as it
+came is never rewritten.
+
 Which end is kept: the end ``limit`` keeps (``response._limit_records``),
 the newest when the order of the list can be read, else the first records.
 For the operations in NEAREST_END_OPERATIONS, forecasts and calendars, a
@@ -68,7 +76,8 @@ What is said: ``meta.truncated`` names the cut. Its ``original_count``,
 largest one cut, at ``path``; ``original_chars``, ``kept_chars`` and
 ``cap_chars`` give the sizes; ``lists`` gives the same per path when more
 than one list was cut; ``retry_hint`` says what was kept and which arguments
-of the tool and parameters of the operation choose a smaller answer. Its
+of the tool and parameters of the operation choose a smaller answer, the
+parameters as ``narrowing`` reads them from the catalog entry. Its
 ``fields`` names the lists that stayed whole and the cut lists that fit the
 cap on their own, at most _MAX_NAMED_FIELDS in a set and _MAX_NAMED_FIELDS
 sets of one, measured from the record sizes the cut already has: that list
@@ -76,7 +85,8 @@ whole plus the response outside the lists plus the room the notice takes. A
 refusal says the limit in characters, the size when the response was
 measured, and, when it can, where the size is and how to leave it out. When
 the first record each list keeps is what does not fit, it names the largest
-such record. Every refusal is measured too: one that would itself be over
+such record. It ends with the parameters of the operation that narrow it,
+when the operation has any. Every refusal is measured too: one that would itself be over
 the cap, through a very long URL or key, says the size alone, with the URL
 cut to _MAX_URL_CHARS.
 
@@ -98,6 +108,15 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from ..client import _unshaped_records, response_chars, response_chars_within
+from .bar_rows import ROWS_KEY, as_rows
+from .narrowing import (
+    COUNT_PARAMS,
+    count_lever,
+    filter_lever,
+    params_of,
+    smaller_answer_hint,
+    window_lever,
+)
 from .response import (
     _DATE_KEY_CANDIDATES,
     KEPT_FIRST,
@@ -147,18 +166,6 @@ NEAREST_END_OPERATIONS = frozenset(
     }
 )
 
-# Parameter names a hint may name, read from the operation's catalog entry.
-_COUNT_PARAMS = ("limit", "page_size", "last_n", "outputsize", "per_page", "max_results")
-_WINDOW_PAIRS = (
-    ("start_date", "end_date"),
-    ("start", "end"),
-    ("from", "to"),
-    ("from_date", "to_date"),
-    ("start_period", "end_period"),
-    ("start_year", "end_year"),
-    ("period1", "period2"),
-)
-_WINDOW_SINGLES = ("forecast_days", "days", "range", "period", "recent_years")
 _MAX_NAMED_FIELDS = 6
 _PROVENANCE_KEYS = ("meta", "_meta")
 
@@ -257,6 +264,8 @@ class _List:
                 if key is not None:
                     self.dated, self.date_key = candidate, key
                     break
+        # The compact form of a list of bars, without its rows; see tabulate.
+        self.table: dict[str, Any] | None = None
         self.kept_end = KEPT_NEWEST if self.order in (ORDER_ASC, ORDER_DESC) else KEPT_FIRST
         priority: list[int] | None = None
         if today is not None and self.order in (ORDER_ASC, ORDER_DESC) and self.dated is not None:
@@ -264,22 +273,52 @@ class _List:
             if all(day is not None for day in _each(days, tick)):
                 priority = _nearest_priority(days, today, self.order, tick)
                 self.kept_end = KEPT_NEAREST
-        sizes = [response_chars(record) for record in _each(records, tick)]
         if priority is None:
             # The newest end: the tail of an ascending list, else the head.
             priority = list(range(self.n - 1, -1, -1)) if self.order == ORDER_ASC else list(range(self.n))
         self.priority = priority
+        self._measure(tick)
+
+    def _measure(self, tick: Tick) -> None:
+        sizes = [response_chars(record) for record in _each(self.records, tick)]
         # prefix[k]: the characters of the first k records kept with the
         # ", " between them, inside brackets already counted in the shell.
         self.prefix = [0]
         total = 0
-        for position, index in enumerate(_each(priority, tick)):
+        for position, index in enumerate(_each(self.priority, tick)):
             total += sizes[index] + (2 if position else 0)
             self.prefix.append(total)
 
     @property
     def chars(self) -> int:
         return self.prefix[-1]
+
+    @property
+    def where(self) -> str:
+        """The dotted path of the records in the answer."""
+        path = _dotted(self.path)
+        return path if self.table is None else f"{path}.{ROWS_KEY}"
+
+    def tabulate(self, tick: Tick) -> bool:
+        """Turn a list of price bars into compact rows, one for each record
+        and in the same order, when that is shorter; whether it did. The
+        order and the dates stay those read from the records."""
+        made = as_rows(self.records, tick)
+        if made is None:
+            return False
+        records, prefix = self.records, self.prefix
+        self.table, self.records = made
+        self._measure(tick)
+        tick()
+        if response_chars(self.shown([])) + self.chars < prefix[-1]:
+            return True
+        self.table, self.records, self.prefix = None, records, prefix
+        return False
+
+    def shown(self, records: list[Any]) -> Any:
+        """What stands at the path when these records are kept: the list, or
+        the table holding them as its rows."""
+        return records if self.table is None else {**self.table, ROWS_KEY: records}
 
     def keep(self, ceiling: int) -> int:
         """Records kept under a ceiling: all when the list fits it, else as
@@ -346,7 +385,7 @@ def _unshaped_at(unshaped: Any, path: tuple[str, ...]) -> list[Any] | None:
 
 
 def _with_lists(
-    payload: dict[str, Any], replacements: dict[tuple[str, ...], list[Any]], tick: Tick
+    payload: dict[str, Any], replacements: dict[tuple[str, ...], Any], tick: Tick
 ) -> dict[str, Any]:
     """A copy of payload with the lists at the given paths replaced. Only the
     objects on those paths are copied; the payload itself is never changed."""
@@ -372,12 +411,6 @@ def _with_notice(payload: dict[str, Any], notice: dict[str, Any]) -> dict[str, A
     return payload
 
 
-def _params(endpoint: Any) -> dict[str, Any]:
-    if endpoint is None:
-        return {}
-    return {parameter.name: parameter for parameter in endpoint.parameters}
-
-
 def _clamped(parameter: Any, value: int) -> int:
     schema = getattr(parameter, "schema_", None) or {}
     maximum = schema.get("maximum")
@@ -386,16 +419,6 @@ def _clamped(parameter: Any, value: int) -> int:
         value = min(value, int(maximum))
     floor = int(minimum) if isinstance(minimum, (int, float)) and not isinstance(minimum, bool) else 1
     return max(value, floor)
-
-
-def _window_lever(params: dict[str, Any]) -> str | None:
-    for first, second in _WINDOW_PAIRS:
-        if first in params and second in params:
-            return f"a narrower params.{first} to params.{second}"
-    for name in _WINDOW_SINGLES:
-        if name in params:
-            return f"a smaller params.{name}"
-    return None
 
 
 def _is_records_list(payload: Any, path: tuple[str, ...]) -> bool:
@@ -484,7 +507,7 @@ def _fit_whole_alone(
 
 
 def _shown(lst: _List, kept: int) -> str:
-    where = f"{kept:,} of {lst.n:,} records at {_dotted(lst.path)}"
+    where = f"{kept:,} of {lst.n:,} records at {lst.where}"
     if lst.kept_end == KEPT_NEAREST:
         text = f"Showing {where}, from the one nearest today"
     elif lst.kept_end == KEPT_NEWEST:
@@ -512,20 +535,22 @@ def _cut_hint(
         hint += f" {len(cut) - 1} more lists were cut, see lists."
     if endpoint is None:
         return hint
-    params = _params(endpoint)
+    params = params_of(endpoint)
     if not params:
         return hint + " The source returns this whole dataset in one response."
     levers: list[str] = []
-    count_param = next((name for name in _COUNT_PARAMS if name in params), None)
+    count_param = next((name for name in COUNT_PARAMS if name in params), None)
     # A count, the operation's or the tool's own limit, keeps the end the
     # cut keeps, except the nearest one: there it would keep the farthest
     # records instead, so neither is offered.
     if count_param is not None and primary.kept_end != KEPT_NEAREST:
         value = _clamped(params[count_param], kept[primary.path])
         levers.append(f"params.{count_param}={value}")
-    window = _window_lever(params)
-    if window is not None:
-        levers.append(window)
+    levers.extend(
+        lever
+        for lever in (window_lever(params), count_lever(params), filter_lever(params))
+        if lever is not None
+    )
     if (
         count_param is None
         and len(cut) == 1
@@ -635,10 +660,11 @@ def _refusal(url: str, size: int | None, cap: int, hint: str) -> dict[str, Any]:
     return _refusal_object(short, size, cap, "")
 
 
-def refuse_unmeasured(url: str, cap: int) -> dict[str, Any]:
+def refuse_unmeasured(url: str, cap: int, endpoint: Any = None) -> dict[str, Any]:
     """The refusal for a response over the cap that is not walked: on the
-    event loop, where no cut runs, its size is not measured past the cap."""
-    return _refusal(url, None, cap, "")
+    event loop, where no cut runs, its size is not measured past the cap.
+    With the catalog entry it still names what narrows the operation."""
+    return _refusal(url, None, cap, smaller_answer_hint(endpoint).lstrip())
 
 
 def _refuse_for_record(
@@ -664,7 +690,7 @@ def _refuse_for_record(
     first = {lst.path: lst.prefix[1] for lst in _each(lists, tick)}
     worst = max(_each(lists, tick), key=lambda lst: first[lst.path])
     record = first[worst.path]
-    where = _dotted(worst.path)
+    where = worst.where
     alone = sum(1 for lst in _each(lists, tick) if first[lst.path] > cap - beside)
     together = sum(first.values())
     if alone:
@@ -694,12 +720,7 @@ def _refuse_for_record(
         )
     if endpoint is not None and _is_records_list(payload, worst.path):
         hint += " Pass fields naming only the keys you need from each record."
-    return _refusal(url, size, cap, hint)
-
-
-def _window_only_hint(endpoint: Any) -> str:
-    window = _window_lever(_params(endpoint))
-    return f" Pass {window}." if window is not None else ""
+    return _refusal(url, size, cap, hint + smaller_answer_hint(endpoint))
 
 
 def cut_to_fit(
@@ -736,7 +757,8 @@ def cut_to_fit(
             tick()
             size = response_chars(original)
             tick()
-            return _refusal(url, size, cap, _heavy_hint(payload, endpoint, tick))
+            hint = _heavy_hint(payload, endpoint, tick) + smaller_answer_hint(endpoint)
+            return _refusal(url, size, cap, hint.lstrip())
         nearest = endpoint is not None and getattr(endpoint, "operation_id", None) in NEAREST_END_OPERATIONS
         day = (today or _utc_today()) if nearest else None
         lists = []
@@ -750,6 +772,21 @@ def cut_to_fit(
         size = shell + sum(lst.chars for lst in _each(lists, tick)) - (_WRAP_CHARS if wrapped else 0)
         if size <= cap:
             return original
+
+        # Bars are written as compact rows before anything is cut, and only
+        # now that the response is known not to fit as it came.
+        tables = [lst for lst in _each(lists, tick) if lst.tabulate(tick)]
+        if tables:
+            shell_payload = _with_lists(
+                payload, {lst.path: lst.shown([]) for lst in _each(lists, tick)}, tick
+            )
+            tick()
+            shell = response_chars(shell_payload)
+            tick()
+            if shell + sum(lst.chars for lst in _each(lists, tick)) <= cap:
+                return _with_lists(
+                    payload, {lst.path: lst.shown(lst.records) for lst in _each(tables, tick)}, tick
+                )
 
         def total(ceiling: int) -> int:
             return shell + sum(lst.prefix[lst.keep(ceiling)] for lst in _each(lists, tick))
@@ -786,10 +823,12 @@ def cut_to_fit(
             """The response keeping ``kept`` records of each list, and its size."""
             cut = [lst for lst in _each(lists, tick) if kept[lst.path] < lst.n]
             primary = max(_each(cut, tick), key=lambda lst: lst.chars)
-            replacements = {}
+            replacements: dict[tuple[str, ...], Any] = {
+                lst.path: lst.shown(lst.records) for lst in _each(tables, tick)
+            }
             for lst in _each(cut, tick):
                 low, high = lst.window(kept[lst.path])
-                replacements[lst.path] = lst.records[low:high]
+                replacements[lst.path] = lst.shown(lst.records[low:high])
             result = _with_lists(payload, replacements, tick)
             notice = _notice(
                 payload, endpoint, primary, cut, kept,
@@ -827,7 +866,8 @@ def cut_to_fit(
         # Nothing fits: either the response around its lists is too large
         # for any cut, or a record that has to stay is.
         if shell + reserve > cap:
-            return _refusal(url, size, cap, _rest_hint(shell_payload, shell, tick))
+            hint = _rest_hint(shell_payload, shell, tick) + smaller_answer_hint(endpoint)
+            return _refusal(url, size, cap, hint)
         # The passes can run out before the cut reaches one record a list,
         # so that cut is measured once before any record is blamed.
         least = {lst.path: lst.keep(0) for lst in _each(lists, tick)}
@@ -839,9 +879,7 @@ def cut_to_fit(
             url, size, cap, payload, endpoint, lists, shell, reserve, tick
         )
     except _Expired:
-        hint = "The response could not be cut in time."
-        if endpoint is not None:
-            hint += _window_only_hint(endpoint)
+        hint = "The response could not be cut in time." + smaller_answer_hint(endpoint)
         return _refusal(url, size, cap, hint)
 
 
@@ -871,7 +909,7 @@ def _notice(
 ) -> dict[str, Any]:
     notice: dict[str, Any] = {
         "reason": CUT_REASON,
-        "path": _dotted(primary.path),
+        "path": primary.where,
         "original_count": primary.n,
         "kept_count": kept[primary.path],
         "order": primary.order,
@@ -885,7 +923,7 @@ def _notice(
         entries = []
         for lst in _each(cut, tick):
             entry: dict[str, Any] = {
-                "path": _dotted(lst.path),
+                "path": lst.where,
                 "original_count": lst.n,
                 "kept_count": kept[lst.path],
                 "order": lst.order,

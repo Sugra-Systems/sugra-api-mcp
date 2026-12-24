@@ -21,6 +21,9 @@ Checks (design doc section 8 smoke set, adapted to what is OBSERVABLE live):
   S7  freshness honesty: etf_snapshot envelope carries a structurally honest
       freshness block (stale is bool or null, never invented strings)
 
+  S8  large list answers: each of LARGE_LISTS, called with its defaults, comes
+      back whole or names the operation's own parameters that narrow it
+
 Required-component-fail -> 502 and optional-fail -> partial are NOT injectable
 against prod; they are pinned by the API unit tests (prod-sugra-ai-API
 tests/test_agent_compose.py). S7 asserts the partial-semantics FIELDS exist.
@@ -36,9 +39,17 @@ import sys
 import httpx
 
 from evals.live_client import DEFAULT_URL, open_session, require_key, result_json
+from evals.scoring import fits_or_names
 
 EXPECTED_HOSTED_TOOL_COUNT = 11
 COMPANY_SNAPSHOT_COST = 2
+# Operations whose default answer is a large list, each with the parameters
+# its advice has to name; the last takes none.
+LARGE_LISTS = {
+    "predictions_events": ["markets_limit"],
+    "futures_roots": ["sector"],
+    "predictions_cross_venue": [],
+}
 
 CHECKS: list[tuple[str, bool, str]] = []
 
@@ -155,6 +166,19 @@ async def s7_freshness_honesty(session) -> None:
     )
 
 
+async def s8_large_lists_say_what_narrows_them(session) -> None:
+    for operation_id, names in LARGE_LISTS.items():
+        result = result_json(await session.call_tool("call_endpoint", {"operation_id": operation_id}))
+        outcome = (result or {}).get("error") or (
+            "cut" if ((result or {}).get("meta") or {}).get("truncated") else "whole"
+        )
+        record(
+            f"S8 {operation_id} fits or names {names or 'no parameter'}",
+            fits_or_names(result, names),
+            f"outcome={outcome}",
+        )
+
+
 async def main() -> int:
     require_key()
     await s1_unauthenticated_call_401()
@@ -165,6 +189,7 @@ async def main() -> int:
         await s5_ambiguity_contract(session)
         await s6_clean_not_found(session)
         await s7_freshness_honesty(session)
+        await s8_large_lists_say_what_narrows_them(session)
     failed = [name for name, ok, _ in CHECKS if not ok]
     print(f"\n{len(CHECKS) - len(failed)}/{len(CHECKS)} checks passed" + (f"; FAILED: {failed}" if failed else ""))
     return 1 if failed else 0

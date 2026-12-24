@@ -153,7 +153,7 @@ async def test_an_oversized_fixed_tool_response_is_never_serialised_on_the_event
         await client.aclose()
     monkeypatch.undo()
 
-    assert notice(result)["path"] == "data.data"
+    assert notice(result)["path"] == "data.data.rows"
     assert _fits(result)
     assert [entry for entry in seen if entry[0]] == []
     assert any(name.startswith("response-shaping") for _, name, _ in seen)
@@ -715,7 +715,7 @@ def test_the_priority_replacement_and_notice_passes_are_clocked(monkeypatch) -> 
     # The nearest priority, the prefix sums over it, the replacements and
     # the per-list entries of the notice each read the clock.
     assert ("_nearest_priority", "date") in passes
-    assert ("__init__", "int") in passes
+    assert ("_measure", "int") in passes
     assert ("_with_lists", "NoneType") in passes
     assert ("_notice", "_List") in passes
 
@@ -818,7 +818,10 @@ async def test_a_call_endpoint_cut_that_blocks_is_answered_within_its_bound(monk
         cutter.release.set()
 
     assert result["error"] == "response_too_large"
-    assert result["message"] == f"Response is over the limit of {MAX_RESPONSE_CHARS:,} characters."
+    assert result["message"] == (
+        f"Response is over the limit of {MAX_RESPONSE_CHARS:,} characters. For a smaller answer, "
+        "pass a lower params.limit, or a narrower params.start to params.end."
+    )
     assert result["response_chars"] is None
     # Without the bound the answer would wait the ten seconds of the block.
     assert waited < 2.0

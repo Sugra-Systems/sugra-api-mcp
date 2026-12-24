@@ -24,11 +24,12 @@ The golden eval needs the `[mcp]` extra: `pip install "anthropic[mcp]"`.
 python -m evals.smoke_live
 ```
 
-Seven checks: unauthenticated tools/call 401 (tools/list is public discovery
+Eight checks: unauthenticated tools/call 401 (tools/list is public discovery
 by design), tools/list == 11, weighted cost decrements
 quota by the recipe cost, max_points bounded + honest downsampled flag, META
 ambiguity contract (ranked candidates, no silent pick), garbage-resolve clean
-not-found, freshness-block honesty. Exit 0 = green. Required-fail -> 502 /
+not-found, freshness-block honesty, large list answers that fit or name the
+parameters that narrow them (one line per operation). Exit 0 = green. Required-fail -> 502 /
 optional-fail -> partial are not injectable against prod and stay pinned by
 the API unit tests (prod-sugra-ai-API `tests/test_agent_compose.py`).
 

@@ -308,9 +308,20 @@ PRICE_CHART_TEMPLATE = """<!doctype html>
     return points.length >= 2 ? points : null;
   }
 
+  /* Compact price bars: {columns: [...], rows: [[...], ...]} back to records. */
+  function recordsFromTable(node) {
+    var isList = Array.isArray;
+    if (!isList(node.columns) || !isList(node.rows) || !node.rows.every(isList)) { return null; }
+    return node.rows.map(function (row) {
+      var record = {};
+      node.columns.forEach(function (name, i) { record[name] = row[i]; });
+      return record;
+    });
+  }
+
   function findSeries(node, depth) {
     if (node == null || depth > 6) { return null; }
-    var direct = seriesFromArray(node);
+    var direct = seriesFromArray(recordsFromTable(node) || node);
     if (direct) { return direct; }
     if (Object.prototype.toString.call(node) === "[object Array]") {
       for (var i = 0; i < node.length && i < 25; i++) {
