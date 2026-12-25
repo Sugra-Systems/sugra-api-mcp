@@ -615,6 +615,27 @@ def _subject_words(endpoint: Endpoint) -> frozenset[str]:
 # Words that say a statistic is a nation's, whichever nation the question means.
 _NATION_WORDS: frozenset[str] = frozenset({"domestic", "national", "nationwide"})
 
+# Words of a longer alias expansion that score alone nowhere the operation's
+# own name holds them, unless the question says them itself (_expansion_terms).
+_NAME_HELD_EXPANSION_WORDS: frozenset[str] = frozenset({"product", "national"})
+
+# A word that the prefixes of three or more countries' sources share names a
+# family of sources ("statistical", "central"), not one source.
+_SHARED_PREFIX_WORDS: frozenset[str] = frozenset(
+    word for word in {w for prefix in SOURCE_COUNTRY_PREFIXES for w in _tokens(prefix)}
+    if len({country for prefix, country in SOURCE_COUNTRY_PREFIXES.items()
+            if word in _tokens(prefix)}) >= 3
+)
+
+
+def _source_name_words(endpoint: Endpoint) -> frozenset[str]:
+    """The words of the endpoint's national-source prefix that name that
+    source: "cbs" of statistical_agencies_cbs_israel_."""
+    for prefix in SOURCE_COUNTRY_PREFIXES:
+        if endpoint.operation_id.startswith(prefix):
+            return frozenset(_tokens(prefix)) - _SHARED_PREFIX_WORDS
+    return frozenset()
+
 
 def _source_country(endpoint: Endpoint) -> str | None:
     """The country of the national source the endpoint belongs to, if any."""
@@ -703,13 +724,26 @@ def _expansion_terms(profile: _EndpointProfile, expansion: str,
     in Italy". The endpoint text is a set of whole words, so a word it holds
     only as a plural ("prices") is looked up apart and still counts beside
     the "index". That lookup stays: dropping it moved 3 first answers and 20
-    top 3 over 7,510 queries, so re-measure before removing it."""
+    top 3 over 7,510 queries, so re-measure before removing it.
+
+    The "product" of "gross domestic product" and the "national" of
+    "national accounts" score alone too, except for an operation whose own
+    name holds the word: there it names another thing, and a weekly dairy
+    product sales report and a VAT table ranked above the GDP of Venezuela.
+    Dropping them for every operation cost the cross-country indicators
+    panel, whose description says "national", its first answer for 186 GDP
+    questions of 6,484; dropping every lone word cost "UK bond yields" and
+    "United Kingdom unemployment" theirs."""
     tokens = _tokens(expansion)
     if len(tokens) <= 1:
         return tokens
     held = [t for t in tokens if t in profile.text or t + "s" in profile.text]
     if held == [tokens[-1]] and tokens[-1] == "index" and "index" not in query_terms:
         return tokens[:-1]
+    if (len(held) == 1 and held[0] in _NAME_HELD_EXPANSION_WORDS
+            and held[0] not in query_terms
+            and (held[0] in profile.operation_id or held[0] + "s" in profile.operation_id)):
+        return [t for t in tokens if t != held[0]]
     return tokens
 
 
@@ -1784,6 +1818,13 @@ def search_catalog(
         answered = frozenset().union(
             *(term_hits[scored[i][1].operation_id][1] for i in places), *spelled.values())
         statistic_words = any_country_cues | frozenset().union(*spelled.values())
+        # A word that names a national source answers for those operations
+        # only in a field besides their description: a country table that
+        # says which producer one of its rows comes from is no source the
+        # question named, and "CBS consumer confidence" found it above every
+        # CBS operation.
+        held_by_places = frozenset().union(
+            *(term_hits[scored[i][1].operation_id][0] for i in places))
         # Right before means with only a space between: "coffee, CPI" asks
         # for two things. A question that names more than one statistic
         # ("coffee GDP; CPI") has no one statistic its subject belongs to.
@@ -1818,7 +1859,8 @@ def search_catalog(
                   or (endpoint.operation_id in OPERATION_COUNTRY_COVERAGE and not (
                       names_euro_area
                       and "EU" in OPERATION_COUNTRY_COVERAGE[endpoint.operation_id]))
-                  ) and not strong - answered - _NATION_WORDS:
+                  ) and not strong - answered - _NATION_WORDS and not (
+                      (strong & _source_name_words(endpoint)) - held_by_places - statistic_words):
                 national.append(i)
 
         def slot_of(i: int) -> tuple[int, bool, str]:
