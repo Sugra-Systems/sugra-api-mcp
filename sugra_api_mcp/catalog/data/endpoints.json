@@ -1,6 +1,6 @@
 {
-  "built_at": "2026-12-12T09:14:20Z",
-  "endpoint_count": 1679,
+  "built_at": "2026-12-25T10:03:12Z",
+  "endpoint_count": 1710,
   "endpoints": [
     {
       "description": "Pre-configured key Australian datasets: CPI, GDP, Labour, Trade, Retail, Wages, Population.",
@@ -356,6 +356,1057 @@
         "statistics"
       ],
       "summary": "Australia Wage Price Index",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Monthly national cold storage stocks from USDA NASS, in pounds: beef-frozen, pork-frozen, butter, cheese-natural-chilled, chickens-frozen, turkeys-frozen. Rows dated by reference month end, newest first, with load date and stale flag.",
+      "method": "GET",
+      "operation_id": "agriculture_cold_storage",
+      "parameters": [
+        {
+          "description": "Commodity key.",
+          "location": "query",
+          "name": "series",
+          "required": false,
+          "schema": {
+            "default": "beef-frozen",
+            "description": "Commodity key.",
+            "enum": [
+              "beef-frozen",
+              "pork-frozen",
+              "butter",
+              "cheese-natural-chilled",
+              "chickens-frozen",
+              "turkeys-frozen"
+            ],
+            "examples": [
+              "beef-frozen"
+            ],
+            "title": "Series",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent reference months to return (1-36).",
+          "location": "query",
+          "name": "months",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent reference months to return (1-36).",
+            "examples": [
+              12
+            ],
+            "maximum": 36,
+            "minimum": 1,
+            "title": "Months",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/cold-storage",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US monthly cold storage stocks, in pounds",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Monthly national egg production from USDA NASS, in eggs, all classes; rows dated by reference month, newest first, with load date and stale flag.",
+      "method": "GET",
+      "operation_id": "agriculture_egg_production",
+      "parameters": [
+        {
+          "description": "Most recent reference months to return (1-36).",
+          "location": "query",
+          "name": "months",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent reference months to return (1-36).",
+            "examples": [
+              12
+            ],
+            "maximum": 36,
+            "minimum": 1,
+            "title": "Months",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/egg-production",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US monthly egg production",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Grain inspected for export each week by USDA FGIS, in metric tons: corn, soybeans, wheat (all classes or one of five), sorghum, barley, oats, canola, flaxseed and sunflower. by=total gives the week's tons; by=region, port or destination also splits each week that way. Weeks end on a Thursday, newest first; a week with no inspection of the grain has no row. stale is true when the newest week of the inspection records ended more than 14 calendar days ago. A damaged USDA answer is a 502.",
+      "method": "GET",
+      "operation_id": "agriculture_export_inspections",
+      "parameters": [
+        {
+          "description": "Grain key, for example corn, soybeans, wheat or wheat-hrw.",
+          "location": "query",
+          "name": "grain",
+          "required": false,
+          "schema": {
+            "default": "corn",
+            "description": "Grain key, for example corn, soybeans, wheat or wheat-hrw.",
+            "enum": [
+              "corn",
+              "soybeans",
+              "wheat",
+              "wheat-hrw",
+              "wheat-hrs",
+              "wheat-srw",
+              "wheat-soft-white",
+              "wheat-durum",
+              "sorghum",
+              "barley",
+              "oats",
+              "canola",
+              "flaxseed",
+              "sunflower"
+            ],
+            "examples": [
+              "corn"
+            ],
+            "title": "Grain",
+            "type": "string"
+          }
+        },
+        {
+          "description": "total, region, port or destination.",
+          "location": "query",
+          "name": "by",
+          "required": false,
+          "schema": {
+            "default": "total",
+            "description": "total, region, port or destination.",
+            "enum": [
+              "total",
+              "region",
+              "port",
+              "destination"
+            ],
+            "examples": [
+              "total"
+            ],
+            "title": "By",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent report weeks to cover (1-52).",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent report weeks to cover (1-52).",
+            "examples": [
+              12
+            ],
+            "maximum": 52,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/export-inspections",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US weekly export grain inspections",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Weekly US export sales from USDA FAS Export Sales Reporting for one of 44 commodities: grains, wheat by class, oilseeds and products, cotton, rice, hides, beef and pork. Each week, ending on a Thursday, gives exports shipped, net and gross new sales, outstanding sales, total commitment and next market year sales, in the commodity's unit. With country, that destination's weeks; without it, each week's total, which USDA FAS does not publish, summed from every destination and labelled so, plus the newest week's destinations. The current market year or one of the four before it; weeks newest first, with a stale flag on the current market year. A damaged USDA answer is a 502.",
+      "method": "GET",
+      "operation_id": "agriculture_export_sales",
+      "parameters": [
+        {
+          "description": "Commodity key, for example corn, soybeans, wheat, wheat-hrw, soybean-meal, cotton-upland or beef.",
+          "location": "query",
+          "name": "commodity",
+          "required": false,
+          "schema": {
+            "default": "corn",
+            "description": "Commodity key, for example corn, soybeans, wheat, wheat-hrw, soybean-meal, cotton-upland or beef.",
+            "enum": [
+              "wheat",
+              "wheat-hrw",
+              "wheat-srw",
+              "wheat-hrs",
+              "wheat-white",
+              "wheat-durum",
+              "wheat-mixed",
+              "wheat-products",
+              "barley",
+              "corn",
+              "rye",
+              "oats",
+              "sorghum",
+              "soybeans",
+              "soybean-meal",
+              "soybean-oil",
+              "flaxseed",
+              "linseed-oil",
+              "sunflowerseed-oil",
+              "cottonseed",
+              "cottonseed-meal",
+              "cottonseed-oil",
+              "cotton-pima",
+              "cotton-upland",
+              "cotton-upland-long",
+              "cotton-upland-medium",
+              "cotton-upland-short",
+              "rice",
+              "rice-long-rough",
+              "rice-medium-rough",
+              "rice-long-brown",
+              "rice-medium-brown",
+              "rice-long-milled",
+              "rice-medium-milled",
+              "cattle-hides",
+              "calf-skins",
+              "kip-skins",
+              "cattle-hides-cut",
+              "cattle-hides-other",
+              "wet-blues-unsplit",
+              "wet-blues-grain-splits",
+              "wet-blues-splits",
+              "beef",
+              "pork"
+            ],
+            "examples": [
+              "corn"
+            ],
+            "title": "Commodity",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Destination as an ISO 3166 alpha-3 code, for example MEX or JPN, or unknown for sales whose destination is not yet known; all destinations summed when omitted. eu is served only when USDA reports the European Union as one destination; member states are listed one by one. A code USDA FAS does not list answers 400.",
+          "location": "query",
+          "name": "country",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Destination as an ISO 3166 alpha-3 code, for example MEX or JPN, or unknown for sales whose destination is not yet known; all destinations summed when omitted. eu is served only when USDA reports the European Union as one destination; member states are listed one by one. A code USDA FAS does not list answers 400.",
+            "examples": [
+              "MEX"
+            ],
+            "title": "Country"
+          }
+        },
+        {
+          "description": "Market year as USDA FAS numbers it, the calendar year it ends in; the current one when omitted. A year outside the served five answers 400 with them.",
+          "location": "query",
+          "name": "market_year",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 2100,
+                "minimum": 1990,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Market year as USDA FAS numbers it, the calendar year it ends in; the current one when omitted. A year outside the served five answers 400 with them.",
+            "examples": [
+              2027
+            ],
+            "title": "Market Year"
+          }
+        },
+        {
+          "description": "Most recent weeks to return (1-53).",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent weeks to return (1-53).",
+            "examples": [
+              12
+            ],
+            "maximum": 53,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/export-sales",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US weekly export sales by destination",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Monthly national indexes from the USDA National Agricultural Statistics Service (NASS), 2011 = 100. side=received: prices farmers received, all commodities (commodity-totals) and 18 groups such as crop-totals, livestock-totals, feed-grains and dairy-product-totals. side=paid: prices farmers paid, all items (ppitw) and 55 groups such as fertilizer, fuels, feed, wage rates, interest, rent and machinery. Rows are dated by reference month, newest first, with the newest month, its level and a stale flag.",
+      "method": "GET",
+      "operation_id": "agriculture_price_indexes",
+      "parameters": [
+        {
+          "description": "received or paid.",
+          "location": "query",
+          "name": "side",
+          "required": false,
+          "schema": {
+            "default": "received",
+            "description": "received or paid.",
+            "enum": [
+              "received",
+              "paid"
+            ],
+            "examples": [
+              "received"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Series key of the side; commodity-totals (received) or ppitw (paid) when omitted. An unknown key answers 400 with the keys of the side.",
+          "location": "query",
+          "name": "series",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Series key of the side; commodity-totals (received) or ppitw (paid) when omitted. An unknown key answers 400 with the keys of the side.",
+            "examples": [
+              "commodity-totals"
+            ],
+            "title": "Series"
+          }
+        },
+        {
+          "description": "Most recent reference months to return (1-36).",
+          "location": "query",
+          "name": "months",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent reference months to return (1-36).",
+            "examples": [
+              12
+            ],
+            "maximum": 36,
+            "minimum": 1,
+            "title": "Months",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/price-indexes",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US indexes of prices received and paid by farmers",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "The national average price farmers received for a commodity each month, from the USDA National Agricultural Statistics Service (NASS) Agricultural Prices report: livestock, milk, eggs and poultry, grains and oilseeds, hay, fruit and vegetables. One series per request, chosen from a fixed list; units are the series' own (USD per hundredweight, bushel, pound, ton, dozen or box). Rows are dated by reference month, newest first, with the newest month, its value and a stale flag.",
+      "method": "GET",
+      "operation_id": "agriculture_prices_received",
+      "parameters": [
+        {
+          "description": "Series key, for example cattle-calves, milk, hogs, corn-grain or eggs.",
+          "location": "query",
+          "name": "series",
+          "required": false,
+          "schema": {
+            "default": "cattle-calves",
+            "description": "Series key, for example cattle-calves, milk, hogs, corn-grain or eggs.",
+            "enum": [
+              "apples-fresh-market",
+              "barley",
+              "barley-feed",
+              "barley-malting",
+              "beans-dry-edible-excl-chickpeas",
+              "broccoli-fresh-market",
+              "canola",
+              "cattle-calves",
+              "cattle-cows",
+              "cattle-ge-500-lbs",
+              "cattle-steers-heifers-ge-500-lbs",
+              "cauliflower-fresh-market",
+              "celery-fresh-market",
+              "chickens-broilers",
+              "chickpeas",
+              "chickpeas-large",
+              "corn-grain",
+              "cotton-upland",
+              "eggs",
+              "eggs-table",
+              "flaxseed",
+              "hay",
+              "hay-excl-alfalfa",
+              "hay-alfalfa",
+              "hogs",
+              "hogs-barrows-gilts",
+              "hogs-sows",
+              "lemons-on-tree",
+              "lemons-packinghouse-door",
+              "lemons-fresh-market-fob",
+              "lemons-fresh-market-on-tree",
+              "lemons-fresh-market-packinghouse-door",
+              "lentils",
+              "lettuce-head-fresh-market",
+              "milk",
+              "oats",
+              "onions-dry-fresh-market",
+              "oranges-on-tree",
+              "oranges-packinghouse-door",
+              "oranges-fresh-market-fob",
+              "oranges-fresh-market-on-tree",
+              "oranges-fresh-market-packinghouse-door",
+              "peanuts",
+              "peas-dry-edible",
+              "potatoes-fresh-market",
+              "rice",
+              "rice-long-grain",
+              "rice-medium-short-grain",
+              "sorghum-grain",
+              "soybeans",
+              "strawberries-fresh-market",
+              "sunflower",
+              "tomatoes-in-the-open-fresh-market",
+              "turkeys",
+              "wheat",
+              "wheat-spring-excl-durum",
+              "wheat-spring-durum",
+              "wheat-spring-red-hard",
+              "wheat-white",
+              "wheat-winter",
+              "wheat-winter-red-hard",
+              "wheat-winter-red-soft"
+            ],
+            "examples": [
+              "cattle-calves"
+            ],
+            "title": "Series",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent reference months to return (1-36).",
+          "location": "query",
+          "name": "months",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent reference months to return (1-36).",
+            "examples": [
+              12
+            ],
+            "maximum": 36,
+            "minimum": 1,
+            "title": "Months",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/prices-received",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US monthly prices received by farmers",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Weekly crop progress and condition from the USDA National Agricultural Statistics Service (NASS) Crop Progress report, for corn, soybeans, winter and spring wheat, upland cotton, sorghum, barley and oats, nationally or for a state that reports the crop. A stage measure (planted, emerged, silking, harvested and so on) is the percent of the crop's acreage at or past it; condition-excellent to condition-very-poor is the percent of the crop rated so. Rows are dated by week ending, newest first, over this season and the last, with the newest week, its value and a stale flag that compares with the weeks the series had a year earlier.",
+      "method": "GET",
+      "operation_id": "agriculture_progress",
+      "parameters": [
+        {
+          "description": "Crop key.",
+          "location": "query",
+          "name": "crop",
+          "required": false,
+          "schema": {
+            "default": "corn",
+            "description": "Crop key.",
+            "enum": [
+              "corn",
+              "soybeans",
+              "winter-wheat",
+              "spring-wheat",
+              "cotton",
+              "sorghum",
+              "barley",
+              "oats"
+            ],
+            "examples": [
+              "corn"
+            ],
+            "title": "Crop",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Stage of the crop or condition-<rating>. An unknown pair of crop and measure answers 400 with the crop's measures.",
+          "location": "query",
+          "name": "measure",
+          "required": false,
+          "schema": {
+            "default": "harvested",
+            "description": "Stage of the crop or condition-<rating>. An unknown pair of crop and measure answers 400 with the crop's measures.",
+            "enum": [
+              "blooming",
+              "bolls-opening",
+              "coloring",
+              "condition-excellent",
+              "condition-fair",
+              "condition-good",
+              "condition-poor",
+              "condition-very-poor",
+              "dented",
+              "dough",
+              "dropping-leaves",
+              "emerged",
+              "harvested",
+              "headed",
+              "mature",
+              "planted",
+              "setting-bolls",
+              "setting-pods",
+              "silking",
+              "squaring"
+            ],
+            "examples": [
+              "harvested"
+            ],
+            "title": "Measure",
+            "type": "string"
+          }
+        },
+        {
+          "description": "US or a two-letter state code. A state that does not report the crop answers 400 with the crop's states.",
+          "location": "query",
+          "name": "geo",
+          "required": false,
+          "schema": {
+            "default": "US",
+            "description": "US or a two-letter state code. A state that does not report the crop answers 400 with the crop's states.",
+            "enum": [
+              "US",
+              "AL",
+              "AR",
+              "AZ",
+              "CA",
+              "CO",
+              "CT",
+              "DE",
+              "FL",
+              "GA",
+              "IA",
+              "ID",
+              "IL",
+              "IN",
+              "KS",
+              "KY",
+              "LA",
+              "MA",
+              "MD",
+              "ME",
+              "MI",
+              "MN",
+              "MO",
+              "MS",
+              "MT",
+              "NC",
+              "ND",
+              "NE",
+              "NH",
+              "NJ",
+              "NM",
+              "NY",
+              "OH",
+              "OK",
+              "OR",
+              "PA",
+              "RI",
+              "SC",
+              "SD",
+              "TN",
+              "TX",
+              "UT",
+              "VA",
+              "VT",
+              "WA",
+              "WI",
+              "WV",
+              "WY"
+            ],
+            "examples": [
+              "US"
+            ],
+            "title": "Geo",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent weekly values to return (1-52).",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent weekly values to return (1-52).",
+            "examples": [
+              12
+            ],
+            "maximum": 52,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/progress",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US weekly crop progress and condition",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Production, Supply and Distribution (PS&D) balances of the USDA Foreign Agricultural Service for one commodity, one country or the world, and one market year: area, yield, beginning stocks, production, imports, consumption, exports, ending stocks and the other attributes PS&D keeps for the commodity, each with its PS&D name, unit and the month of the release that last set it. 62 commodities: grains, oilseeds, meals and oils, cotton, sugar, coffee, livestock, meat, dairy, fruit and tree nuts. The answer names the commodity's newest release and carries a stale flag; the data time is the newest release month among the values served.",
+      "method": "GET",
+      "operation_id": "agriculture_psd",
+      "parameters": [
+        {
+          "description": "Commodity key, for example corn, wheat, soybeans, soybean-meal, palm-oil, cotton, sugar, coffee or beef.",
+          "location": "query",
+          "name": "commodity",
+          "required": false,
+          "schema": {
+            "default": "corn",
+            "description": "Commodity key, for example corn, wheat, soybeans, soybean-meal, palm-oil, cotton, sugar, coffee or beef.",
+            "enum": [
+              "almonds",
+              "apples",
+              "barley",
+              "beef",
+              "butter",
+              "cattle",
+              "cheese",
+              "cherries",
+              "chicken",
+              "coconut-oil",
+              "coffee",
+              "copra",
+              "copra-meal",
+              "corn",
+              "cotton",
+              "cottonseed",
+              "cottonseed-meal",
+              "cottonseed-oil",
+              "fish-meal",
+              "fluid-milk",
+              "grapefruit",
+              "lemons-limes",
+              "millet",
+              "mixed-grain",
+              "nonfat-dry-milk",
+              "oats",
+              "olive-oil",
+              "orange-juice",
+              "oranges",
+              "palm-kernel-meal",
+              "palm-kernel-oil",
+              "palm-kernels",
+              "palm-oil",
+              "peaches-nectarines",
+              "peanut-meal",
+              "peanut-oil",
+              "peanuts",
+              "pears",
+              "pistachios",
+              "pork",
+              "rapeseed",
+              "rapeseed-meal",
+              "rapeseed-oil",
+              "rice",
+              "rye",
+              "sorghum",
+              "soybean-meal",
+              "soybean-meal-local",
+              "soybean-oil",
+              "soybean-oil-local",
+              "soybeans",
+              "soybeans-local",
+              "sugar",
+              "sunflowerseed",
+              "sunflowerseed-meal",
+              "sunflowerseed-oil",
+              "swine",
+              "table-grapes",
+              "tangerines-mandarins",
+              "walnuts",
+              "wheat",
+              "whole-milk-powder"
+            ],
+            "examples": [
+              "corn"
+            ],
+            "title": "Commodity",
+            "type": "string"
+          }
+        },
+        {
+          "description": "world, EU, or a three-letter country code such as USA, BRA, CHN, ARG, UKR or IND, in any letter case. An unknown code answers 400.",
+          "location": "query",
+          "name": "country",
+          "required": false,
+          "schema": {
+            "default": "world",
+            "description": "world, EU, or a three-letter country code such as USA, BRA, CHN, ARG, UKR or IND, in any letter case. An unknown code answers 400.",
+            "examples": [
+              "world"
+            ],
+            "maxLength": 5,
+            "minLength": 2,
+            "pattern": "^[A-Za-z]+$",
+            "title": "Country",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Market year, the year it begins in (2026 is 2026/27). When omitted, the newest year of next year, this year and last year with a balance for the commodity and country.",
+          "location": "query",
+          "name": "market_year",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 2100,
+                "minimum": 1960,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Market year, the year it begins in (2026 is 2026/27). When omitted, the newest year of next year, this year and last year with a balance for the commodity and country.",
+            "examples": [
+              2026
+            ],
+            "title": "Market Year"
+          }
+        },
+        {
+          "description": "One attribute, for example production, imports, exports, domestic-consumption or ending-stocks; all when omitted. An unknown key answers 400 with the keys.",
+          "location": "query",
+          "name": "attribute",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One attribute, for example production, imports, exports, domestic-consumption or ending-stocks; all when omitted. An unknown key answers 400 with the keys.",
+            "examples": [
+              "ending-stocks"
+            ],
+            "title": "Attribute"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/psd",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "USDA FAS PS&D world supply and demand by country",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "Grain stocks from the USDA National Agricultural Statistics Service (NASS) Grain Stocks report, on the first of March, June, September and December, in bushels: corn, soybeans, wheat (all classes), sorghum, barley and oats; total, on-farm or off-farm, nationally or for a state that publishes the crop's stocks. Rows are dated by reference date, newest first, with the newest date, its value and a stale flag.",
+      "method": "GET",
+      "operation_id": "agriculture_stocks",
+      "parameters": [
+        {
+          "description": "Crop key.",
+          "location": "query",
+          "name": "crop",
+          "required": false,
+          "schema": {
+            "default": "corn",
+            "description": "Crop key.",
+            "enum": [
+              "corn",
+              "soybeans",
+              "wheat",
+              "sorghum",
+              "barley",
+              "oats"
+            ],
+            "examples": [
+              "corn"
+            ],
+            "title": "Crop",
+            "type": "string"
+          }
+        },
+        {
+          "description": "total, on-farm or off-farm.",
+          "location": "query",
+          "name": "measure",
+          "required": false,
+          "schema": {
+            "default": "total",
+            "description": "total, on-farm or off-farm.",
+            "enum": [
+              "total",
+              "on-farm",
+              "off-farm"
+            ],
+            "examples": [
+              "total"
+            ],
+            "title": "Measure",
+            "type": "string"
+          }
+        },
+        {
+          "description": "US or a two-letter state code. A state that does not publish the crop's stocks answers 400 with the crop's states.",
+          "location": "query",
+          "name": "geo",
+          "required": false,
+          "schema": {
+            "default": "US",
+            "description": "US or a two-letter state code. A state that does not publish the crop's stocks answers 400 with the crop's states.",
+            "enum": [
+              "US",
+              "CA",
+              "CO",
+              "IA",
+              "ID",
+              "IL",
+              "IN",
+              "KS",
+              "KY",
+              "LA",
+              "MI",
+              "MN",
+              "MO",
+              "MT",
+              "NC",
+              "ND",
+              "NE",
+              "OH",
+              "OK",
+              "OR",
+              "PA",
+              "SD",
+              "TX",
+              "VA",
+              "WA",
+              "WI"
+            ],
+            "examples": [
+              "US"
+            ],
+            "title": "Geo",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent reference dates to return (1-12).",
+          "location": "query",
+          "name": "quarters",
+          "required": false,
+          "schema": {
+            "default": 8,
+            "description": "Most recent reference dates to return (1-12).",
+            "examples": [
+              8
+            ],
+            "maximum": 12,
+            "minimum": 1,
+            "title": "Quarters",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/stocks",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "US quarterly grain stocks",
+      "tags": [
+        "Statistical Agencies"
+      ],
+      "toolset": "statistics"
+    },
+    {
+      "description": "The monthly World Agricultural Supply and Demand Estimates of the USDA World Agricultural Outlook Board: supply and use for one commodity, US or world. region=us: wheat, corn, sorghum, barley, oats, rice, soybeans, soybean-oil, soybean-meal, sugar, cotton. region=world: wheat, coarse-grains, corn, rice, cotton, soybeans, soybean-meal, soybean-oil. Each line gives the newest report's projection for the current market year beside the previous month's, the change, and earlier years. The data time is the report month.",
+      "method": "GET",
+      "operation_id": "agriculture_wasde",
+      "parameters": [
+        {
+          "description": "Commodity key, for example corn, wheat, soybeans or cotton.",
+          "location": "query",
+          "name": "commodity",
+          "required": false,
+          "schema": {
+            "default": "corn",
+            "description": "Commodity key, for example corn, wheat, soybeans or cotton.",
+            "enum": [
+              "wheat",
+              "corn",
+              "sorghum",
+              "barley",
+              "oats",
+              "rice",
+              "soybeans",
+              "soybean-oil",
+              "soybean-meal",
+              "sugar",
+              "cotton",
+              "coarse-grains"
+            ],
+            "examples": [
+              "corn"
+            ],
+            "title": "Commodity",
+            "type": "string"
+          }
+        },
+        {
+          "description": "us or world.",
+          "location": "query",
+          "name": "region",
+          "required": false,
+          "schema": {
+            "default": "us",
+            "description": "us or world.",
+            "enum": [
+              "us",
+              "world"
+            ],
+            "examples": [
+              "us"
+            ],
+            "title": "Region",
+            "type": "string"
+          }
+        },
+        {
+          "description": "One line of the table, for example ending-stocks, production or farm-price; all lines when omitted. An unknown key answers 400 with the keys of the table.",
+          "location": "query",
+          "name": "attribute",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line of the table, for example ending-stocks, production or farm-price; all lines when omitted. An unknown key answers 400 with the keys of the table.",
+            "examples": [
+              "ending-stocks"
+            ],
+            "title": "Attribute"
+          }
+        }
+      ],
+      "path": "/api/v1/agriculture/wasde",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "statistics",
+      "sources": [
+        "statistics"
+      ],
+      "summary": "USDA WASDE supply and use, US and world",
       "tags": [
         "Statistical Agencies"
       ],
@@ -9657,7 +10708,7 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Date-bounded FX history for a single currency. Identical shape to /fx/{currency} but defaults to a 90-day window when no dates are provided, producing an explicit historical pull rather than just the latest snapshot.",
+      "description": "Date-bounded FX history for a single currency. Identical shape to /fx/{currency} but defaults to a 90-day window when no dates are provided, producing an explicit historical pull rather than just the latest snapshot. For XAU (gold) and XAG (silver) tipo_pase is the daily spot price in US dollars per troy ounce.",
       "method": "GET",
       "operation_id": "central_banks_bcra_fx_currency_history",
       "parameters": [
@@ -9742,7 +10793,7 @@
       "sources": [
         "central_banks"
       ],
-      "summary": "Full FX time series for a currency vs ARS",
+      "summary": "Daily FX history for a currency, and spot gold or silver history in USD",
       "tags": [
         "Central Banks & Monetary"
       ],
@@ -12473,7 +13524,535 @@
       "toolset": "central_banks"
     },
     {
-      "description": "Annual average farm prices for major US crops: corn, wheat, soybeans, and cotton. Data from USDA National Agricultural Statistics Service (NASS).",
+      "description": "Daily wholesale cutout values from the USDA Agricultural Marketing Service mandatory price reports, USD per hundredweight: boxed beef Choice and Select cutout, or the pork carcass cutout and its six primal values. Every row is dated, newest first, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_cutout",
+      "parameters": [
+        {
+          "description": "beef or pork",
+          "location": "query",
+          "name": "species",
+          "required": false,
+          "schema": {
+            "default": "beef",
+            "description": "beef or pork",
+            "enum": [
+              "beef",
+              "pork"
+            ],
+            "examples": [
+              "beef"
+            ],
+            "title": "Species",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent report days to return (1-30)",
+          "location": "query",
+          "name": "days",
+          "required": false,
+          "schema": {
+            "default": 10,
+            "description": "Most recent report days to return (1-30)",
+            "examples": [
+              10
+            ],
+            "maximum": 30,
+            "minimum": 1,
+            "title": "Days",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/cutout",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US boxed beef and pork cutout values",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Monthly advanced prices and pricing factors announced by the USDA Agricultural Marketing Service for the Federal Milk Marketing Orders, for the month they price: the base Class I price and its skim milk price, the Class I extended shelf life adjustment (which can be negative), the advanced Class III and IV skim milk and butterfat pricing factors, the Class II skim milk and nonfat solids prices, and the two-week average product prices they are computed from. A month is announced in the month before it, so the newest row can name next month. `units` gives each field's unit, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_dairy_advanced_prices",
+      "parameters": [
+        {
+          "description": "Most recent priced months to return (1-24)",
+          "location": "query",
+          "name": "months",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent priced months to return (1-24)",
+            "examples": [
+              12
+            ],
+            "maximum": 24,
+            "minimum": 1,
+            "title": "Months",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/dairy/advanced-prices",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US Federal Milk Marketing Order advanced prices and pricing factors",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Monthly minimum class and component prices announced by the USDA Agricultural Marketing Service for the Federal Milk Marketing Orders: the Class II, III and IV prices and the skim milk prices in USD per hundredweight, the butterfat, protein, other solids and nonfat solids prices in USD per pound, the somatic cell adjustment rate, and the monthly average butter, cheese, dry whey and nonfat dry milk prices they are computed from. Every row names its month, newest first, `units` gives each field's unit, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_dairy_class_prices",
+      "parameters": [
+        {
+          "description": "Most recent months to return (1-24)",
+          "location": "query",
+          "name": "months",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent months to return (1-24)",
+            "examples": [
+              12
+            ],
+            "maximum": 24,
+            "minimum": 1,
+            "title": "Months",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/dairy/class-prices",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US Federal Milk Marketing Order class and component prices",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Weekly weighted average prices in USD per pound and sales volumes in pounds for butter, 40 lb cheddar cheese blocks, dry whey or nonfat dry milk, from the USDA Agricultural Marketing Service National Dairy Products Sales Report. Every row is dated by its week ending date, newest first; a later report's restatement of a week replaces the earlier figures, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_dairy_product_sales",
+      "parameters": [
+        {
+          "description": "butter, cheddar_block, dry_whey or nonfat_dry_milk",
+          "location": "query",
+          "name": "product",
+          "required": false,
+          "schema": {
+            "default": "butter",
+            "description": "butter, cheddar_block, dry_whey or nonfat_dry_milk",
+            "enum": [
+              "butter",
+              "cheddar_block",
+              "dry_whey",
+              "nonfat_dry_milk"
+            ],
+            "examples": [
+              "butter"
+            ],
+            "title": "Product",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent weeks to return (1-26)",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 8,
+            "description": "Most recent weeks to return (1-26)",
+            "examples": [
+              8
+            ],
+            "maximum": 26,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/dairy/product-sales",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US weekly dairy product prices and sales",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Prices at US ethanol plants by state from the USDA Agricultural Marketing Service. Weekly: ethanol in USD per gallon (trades), distillers dried, modified wet and wet grains in USD per short ton and distillers corn oil in US cents per pound (offers), F.O.B. the plant or, for dried grains, an export point. Daily: corn bids delivered to the plant in USD per bushel with the basis in US cents per bushel. Each product is quoted at its own locations and transports; an unquoted one is a 422 naming those served. Every row is dated, newest first, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_ethanol",
+      "parameters": [
+        {
+          "description": "The product (see the description)",
+          "location": "query",
+          "name": "product",
+          "required": false,
+          "schema": {
+            "default": "ethanol",
+            "description": "The product (see the description)",
+            "enum": [
+              "ethanol",
+              "corn",
+              "distillers_dried",
+              "distillers_modified_wet",
+              "distillers_wet",
+              "distillers_corn_oil"
+            ],
+            "examples": [
+              "ethanol"
+            ],
+            "title": "Product",
+            "type": "string"
+          }
+        },
+        {
+          "description": "A location the product is quoted at; default the first it is quoted at",
+          "location": "query",
+          "name": "location",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "illinois",
+                  "indiana",
+                  "iowa",
+                  "iowa_east",
+                  "iowa_west",
+                  "kansas",
+                  "michigan",
+                  "minnesota",
+                  "missouri",
+                  "nebraska",
+                  "ohio",
+                  "south_dakota",
+                  "wisconsin",
+                  "lethbridge_ab",
+                  "new_orleans",
+                  "pacific_northwest"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A location the product is quoted at; default the first it is quoted at",
+            "examples": [
+              "iowa"
+            ],
+            "title": "Location"
+          }
+        },
+        {
+          "description": "truck, rail or vessel; default the first quoted at the location",
+          "location": "query",
+          "name": "transport",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "truck",
+                  "rail",
+                  "vessel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "truck, rail or vessel; default the first quoted at the location",
+            "examples": [
+              "truck"
+            ],
+            "title": "Transport"
+          }
+        },
+        {
+          "description": "Most recent report days (corn) or weeks to return (1-26)",
+          "location": "query",
+          "name": "periods",
+          "required": false,
+          "schema": {
+            "default": 10,
+            "description": "Most recent report days (corn) or weeks to return (1-26)",
+            "examples": [
+              10
+            ],
+            "maximum": 26,
+            "minimum": 1,
+            "title": "Periods",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/ethanol",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US ethanol plant prices: ethanol, corn bids, distillers grains, corn oil",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Weekly grain freight from the USDA Agricultural Marketing Service Grain Transportation Report. mode=barge: the downbound grain barge rate at one river segment of the Mississippi River System, in percent of the segment's 1976 tariff benchmark and in USD per ton; a week without a rate (river closed) has no row, so a segment closed for the winter, such as twin_cities, reads stale until it reopens. mode=rail: the average secondary railcar auction market bid or offer for guaranteed freight, the dollar amount per car as USDA AMS reports it (it can be negative), for one railroad and train type, one row per week with a bid per delivery month; cpkc is quoted for shuttle trains only. segment applies to barge, railroad and train_type to rail; any other combination is a 422. Every row is dated by its week ending date, newest first. stale is true when the newest week ended more than 14 calendar days ago for barge or 21 for rail, whose rows are dated a week earlier.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_freight",
+      "parameters": [
+        {
+          "description": "barge or rail",
+          "location": "query",
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "default": "barge",
+            "description": "barge or rail",
+            "enum": [
+              "barge",
+              "rail"
+            ],
+            "examples": [
+              "barge"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Barge only: river segment; default st_louis",
+          "location": "query",
+          "name": "segment",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "twin_cities",
+                  "mid_mississippi",
+                  "lower_illinois",
+                  "st_louis",
+                  "cincinnati",
+                  "lower_ohio",
+                  "cairo_memphis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Barge only: river segment; default st_louis",
+            "examples": [
+              "st_louis"
+            ],
+            "title": "Segment"
+          }
+        },
+        {
+          "description": "Rail only: bnsf, up or cpkc; default bnsf",
+          "location": "query",
+          "name": "railroad",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bnsf",
+                  "up",
+                  "cpkc"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rail only: bnsf, up or cpkc; default bnsf",
+            "examples": [
+              "bnsf"
+            ],
+            "title": "Railroad"
+          }
+        },
+        {
+          "description": "Rail only: shuttle or non_shuttle; default shuttle",
+          "location": "query",
+          "name": "train_type",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "shuttle",
+                  "non_shuttle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rail only: shuttle or non_shuttle; default shuttle",
+            "examples": [
+              "shuttle"
+            ],
+            "title": "Train Type"
+          }
+        },
+        {
+          "description": "Most recent weeks to return (1-52)",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 12,
+            "description": "Most recent weeks to return (1-52)",
+            "examples": [
+              12
+            ],
+            "maximum": 52,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/freight",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US grain freight: downbound barge rates and secondary railcar bids",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Daily export bids for current delivery from the USDA Agricultural Marketing Service: the cash bid in USD per bushel and the basis in US cents per bushel with the futures month it refers to. gulf (Louisiana Gulf export elevators) serves corn, soybeans and srw_wheat; pnw (Pacific Northwest export elevators) serves hrw_wheat, dns_wheat and soft_white_wheat, the last as a flat price with no basis. Every row is dated, newest first, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_grain_bids",
+      "parameters": [
+        {
+          "description": "gulf or pnw",
+          "location": "query",
+          "name": "location",
+          "required": false,
+          "schema": {
+            "default": "gulf",
+            "description": "gulf or pnw",
+            "enum": [
+              "gulf",
+              "pnw"
+            ],
+            "examples": [
+              "gulf"
+            ],
+            "title": "Location",
+            "type": "string"
+          }
+        },
+        {
+          "description": "A commodity the location serves (see the description); default corn at gulf, hrw_wheat at pnw",
+          "location": "query",
+          "name": "commodity",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "corn",
+                  "soybeans",
+                  "srw_wheat",
+                  "hrw_wheat",
+                  "dns_wheat",
+                  "soft_white_wheat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A commodity the location serves (see the description); default corn at gulf, hrw_wheat at pnw",
+            "examples": [
+              "corn"
+            ],
+            "title": "Commodity"
+          }
+        },
+        {
+          "description": "Most recent report days with a bid to return (1-30)",
+          "location": "query",
+          "name": "days",
+          "required": false,
+          "schema": {
+            "default": 10,
+            "description": "Most recent report days with a bid to return (1-30)",
+            "examples": [
+              10
+            ],
+            "maximum": 30,
+            "minimum": 1,
+            "title": "Days",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/grain-bids",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US export grain bids at the Gulf and the Pacific Northwest",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Annual average farm prices for major US crops: corn, wheat, soybeans, and cotton, from the USDA National Agricultural Statistics Service (NASS) marketing-year averages. Each series row carries load_date, the day NASS loaded that year's average, and the answer carries latest_load_date, the newest row's load date, and stale, true when the next annual average is past its expected publication month: September for corn and soybeans, June for wheat, August for cotton. The data time is the newest row's load_date. An answer whose newest row has no load date is a 502.",
       "method": "GET",
       "operation_id": "commodities_agriculture_grains",
       "parameters": [
@@ -12499,6 +14078,321 @@
         "commodities"
       ],
       "summary": "US grain and crop prices",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Weekly processor asking prices from the USDA Agricultural Marketing Service National Grain and Oilseed Processor Feedstuff Report, with the basis and the futures month it refers to. soybean_meal (46.5-48% protein, USD per short ton) is quoted at illinois, illinois_rail, indiana_ohio, indiana_ohio_rail, iowa, minnesota, kc_region, pacific_northwest, ca_south and portland; soybean_oil (US cents per pound, basis in points) at illinois, indiana_ohio, iowa and minnesota. Every row is dated by the last day of its report week, newest first, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_oilseed_products",
+      "parameters": [
+        {
+          "description": "soybean_meal or soybean_oil",
+          "location": "query",
+          "name": "product",
+          "required": false,
+          "schema": {
+            "default": "soybean_meal",
+            "description": "soybean_meal or soybean_oil",
+            "enum": [
+              "soybean_meal",
+              "soybean_oil"
+            ],
+            "examples": [
+              "soybean_meal"
+            ],
+            "title": "Product",
+            "type": "string"
+          }
+        },
+        {
+          "description": "A location the product is quoted at (see the description); default illinois",
+          "location": "query",
+          "name": "location",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "illinois",
+                  "illinois_rail",
+                  "indiana_ohio",
+                  "indiana_ohio_rail",
+                  "iowa",
+                  "minnesota",
+                  "kc_region",
+                  "pacific_northwest",
+                  "ca_south",
+                  "portland"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A location the product is quoted at (see the description); default illinois",
+            "examples": [
+              "illinois"
+            ],
+            "title": "Location"
+          }
+        },
+        {
+          "description": "Most recent weeks to return (1-26)",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 8,
+            "description": "Most recent weeks to return (1-26)",
+            "examples": [
+              8
+            ],
+            "maximum": 26,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/oilseed-products",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US weekly soybean meal and soybean oil prices",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Weekly grain co-products processing margin from the USDA Agricultural Marketing Service National Weekly Grain Co-Products Report: the price of a bushel delivered to the processor (corn US No. 2 yellow at ethanol plants; soybeans US No. 1 at mills and processors), the estimated processing value (EPV) per bushel and the margin (EPV minus input cost), in USD per bushel. Each co-product priced at the location carries its price in its own unit and its per-bushel value. commodity=corn: iowa (default), kansas, nebraska, eastern_cornbelt; soybeans: illinois (default), indiana_ohio, iowa, minnesota; another location is 422. One row per week, dated by the Friday ending the report week, newest first (weeks 1-26, default 8), with latest_date and a stale flag past 14 days.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_processing_margin",
+      "parameters": [
+        {
+          "description": "corn or soybeans",
+          "location": "query",
+          "name": "commodity",
+          "required": false,
+          "schema": {
+            "default": "corn",
+            "description": "corn or soybeans",
+            "enum": [
+              "corn",
+              "soybeans"
+            ],
+            "examples": [
+              "corn"
+            ],
+            "title": "Commodity",
+            "type": "string"
+          }
+        },
+        {
+          "description": "A location the commodity is quoted at; default the first served",
+          "location": "query",
+          "name": "location",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "iowa",
+                  "kansas",
+                  "nebraska",
+                  "eastern_cornbelt",
+                  "illinois",
+                  "indiana_ohio",
+                  "minnesota"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A location the commodity is quoted at; default the first served",
+            "title": "Location"
+          }
+        },
+        {
+          "description": "Most recent report weeks to return (1-26)",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 8,
+            "description": "Most recent report weeks to return (1-26)",
+            "examples": [
+              8
+            ],
+            "maximum": 26,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/processing-margin",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US weekly grain co-products processing margin per bushel: input cost, co-product value and EPV",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Weekly low and high prices by state from the USDA Agricultural Marketing Service National Weekly Rice Summary: milled rice in USD per hundredweight (long_white, long_brown, medium_white, parboiled, second_heads, brewers) and by-products in USD per short ton (bran, hulls_whole). Each product is served in the states the report prices it in; long_white at arkansas and louisiana, medium_white at arkansas, california and louisiana, long_brown and parboiled at arkansas, hulls_whole at arkansas, california and texas, the rest in all four. Every row is dated, newest first, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_rice",
+      "parameters": [
+        {
+          "description": "Milled rice class or by-product",
+          "location": "query",
+          "name": "product",
+          "required": false,
+          "schema": {
+            "default": "long_white",
+            "description": "Milled rice class or by-product",
+            "enum": [
+              "long_white",
+              "long_brown",
+              "medium_white",
+              "parboiled",
+              "second_heads",
+              "brewers",
+              "bran",
+              "hulls_whole"
+            ],
+            "examples": [
+              "long_white"
+            ],
+            "title": "Product",
+            "type": "string"
+          }
+        },
+        {
+          "description": "A state the product is priced in (see the description); default arkansas",
+          "location": "query",
+          "name": "location",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "arkansas",
+                  "california",
+                  "louisiana",
+                  "texas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A state the product is priced in (see the description); default arkansas",
+            "examples": [
+              "arkansas"
+            ],
+            "title": "Location"
+          }
+        },
+        {
+          "description": "Most recent weeks to return (1-26)",
+          "location": "query",
+          "name": "weeks",
+          "required": false,
+          "schema": {
+            "default": 8,
+            "description": "Most recent weeks to return (1-26)",
+            "examples": [
+              8
+            ],
+            "maximum": 26,
+            "minimum": 1,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/rice",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US weekly milled rice and rice by-product prices",
+      "tags": [
+        "Commodities"
+      ],
+      "toolset": "commodities"
+    },
+    {
+      "description": "Head of cattle, calves, hogs or sheep slaughtered under federal inspection per day, as estimated by the USDA Agricultural Marketing Service daily slaughter report, with the report's week-ago and year-ago figures. Every row is dated, newest first, and the series carries a stale flag.",
+      "method": "GET",
+      "operation_id": "commodities_agriculture_slaughter",
+      "parameters": [
+        {
+          "description": "cattle, calves, hogs or sheep",
+          "location": "query",
+          "name": "species",
+          "required": false,
+          "schema": {
+            "default": "cattle",
+            "description": "cattle, calves, hogs or sheep",
+            "enum": [
+              "cattle",
+              "calves",
+              "hogs",
+              "sheep"
+            ],
+            "examples": [
+              "cattle"
+            ],
+            "title": "Species",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent slaughter days to return (1-30)",
+          "location": "query",
+          "name": "days",
+          "required": false,
+          "schema": {
+            "default": 10,
+            "description": "Most recent slaughter days to return (1-30)",
+            "examples": [
+              10
+            ],
+            "maximum": 30,
+            "minimum": 1,
+            "title": "Days",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v1/commodities/agriculture/slaughter",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "commodities",
+      "sources": [
+        "commodities"
+      ],
+      "summary": "US estimated daily livestock slaughter",
       "tags": [
         "Commodities"
       ],
@@ -29483,6 +31377,24 @@
         "Hedge Fund Intelligence"
       ],
       "toolset": "hedge_fund_intelligence"
+    },
+    {
+      "description": "For each upcoming FOMC meeting the 30-Day Fed Funds futures curve covers: the probability of each federal funds target range after the meeting, the implied EFFR before and after it, and the expected change in basis points. Values are indicative and computed by Sugra from delayed futures prices.",
+      "method": "GET",
+      "operation_id": "fed_fomc_probabilities",
+      "parameters": [],
+      "path": "/api/v1/fed/fomc-probabilities",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "central_banks",
+      "sources": [
+        "central_banks"
+      ],
+      "summary": "FOMC meeting probabilities",
+      "tags": [
+        "Central Banks & Monetary"
+      ],
+      "toolset": "central_banks"
     },
     {
       "description": "Federal Reserve G.17 statistical release (monthly, mid-month). Headline industrial production indexes (total, manufacturing, mining, utilities) and capacity utilization (total industry and manufacturing). Market groups, durable/nondurable breakdowns, high-tech and full capacity indexes are out of scope. Data from FRED.",
@@ -52819,7 +54731,7 @@
       "toolset": "predictions"
     },
     {
-      "description": "Fetch a specific event with all its markets by event ticker. An event ticker Kalshi does not know answers 404.",
+      "description": "Fetch a specific event with all its markets by event ticker. Market prices are in US cents per contract and volumes in contracts. An event ticker Kalshi does not know answers 404.",
       "method": "GET",
       "operation_id": "kalshi_events_event_ticker",
       "parameters": [
@@ -52852,7 +54764,7 @@
       "toolset": "predictions"
     },
     {
-      "description": "Resolved markets with final result (yes/no). Archive of completed predictions.",
+      "description": "Resolved markets with final result (yes/no). Archive of completed predictions. Market prices are in US cents per contract and volumes in contracts.",
       "method": "GET",
       "operation_id": "kalshi_historical_markets",
       "parameters": [
@@ -53769,7 +55681,7 @@
       "toolset": "macro"
     },
     {
-      "description": "Sugra Macro: the latest value per country of one country table, with its unit (points for the two confidence tables, percent for the corporate tax rate), reference period, previous value, producer and snapshot date, refused with a 503 while the newest snapshot is more than 7 days old. In the consumer confidence table, the Belgium row is instead the National Bank of Belgium's national indicator, read from the NBB and left out when the NBB cannot be read.",
+      "description": "Sugra Macro: the latest value per country of one country table, with its unit (points for the two confidence tables, percent for the corporate tax rate), reference period, previous value, producer and snapshot date, refused with a 503 while the newest snapshot is more than 7 days old. In the consumer confidence table, the Belgium row is instead the National Bank of Belgium's national indicator and the Israel row the Consumer Confidence Indicator of the Central Bureau of Statistics (CBS), Israel, each left out when no value from its producer can be served.",
       "method": "GET",
       "operation_id": "macro_country_tables_table",
       "parameters": [
@@ -53824,7 +55736,7 @@
       "toolset": "macro"
     },
     {
-      "description": "Sugra Macro: one country table's value for each reference period, for the countries named in country, from the daily snapshots of the last 400 days, each point with its unit and snapshot date; in the consumer confidence table, the Belgium series is instead the National Bank of Belgium's monthly national indicator, each point dated the day the NBB was read, and is left out when the NBB cannot be read. History starts with the first snapshot built from official statistics, on or after 2026-11-21; earlier values are not served.",
+      "description": "Sugra Macro: one country table's value for each reference period, for the countries named in country, from the daily snapshots of the last 400 days, each point with its unit and snapshot date; in the consumer confidence table, the Belgium and Israel series are instead the monthly national indicators of the National Bank of Belgium and the Central Bureau of Statistics (CBS), Israel, each point dated the day its producer was read, and each is left out when no value from its producer can be served. History starts with the first snapshot built from official statistics, on or after 2026-11-21; earlier values are not served.",
       "method": "GET",
       "operation_id": "macro_country_tables_table_history",
       "parameters": [
@@ -58635,6 +60547,46 @@
         "Finance"
       ],
       "toolset": "markets"
+    },
+    {
+      "description": "Standard VAT or GST rate of 13 OECD members outside the EU, as each country's tax administration or law states it. EU member states are at /api/v1/european-commission/vat-rates.",
+      "method": "GET",
+      "operation_id": "national_tax_vat_rates",
+      "parameters": [
+        {
+          "description": "Country code, or several separated by commas, for example JP or GB,NO,CH. Omitted, all 13 countries are returned.",
+          "location": "query",
+          "name": "country",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Country code, or several separated by commas, for example JP or GB,NO,CH. Omitted, all 13 countries are returned.",
+            "examples": [
+              "JP"
+            ],
+            "title": "Country"
+          }
+        }
+      ],
+      "path": "/api/v1/national-tax/vat-rates",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "trade",
+      "sources": [
+        "trade"
+      ],
+      "summary": "Standard VAT or GST rates outside the EU",
+      "tags": [
+        "Global Economy & Trade"
+      ],
+      "toolset": "trade"
     },
     {
       "description": "NBP fixings for a single currency across a date range. Weekends and Polish banking holidays are skipped silently. NBP caps each upstream query at 93 days; Sugra auto-chunks longer ranges server-side and merges the responses.",
@@ -64776,7 +66728,7 @@
       "toolset": "digital_infra"
     },
     {
-      "description": "All 20 free on-chain metrics for a crypto asset in one call: price (USD/BTC), market cap, transactions, active addresses, hashrate, fees, issuance, supply, ROI, exchange flows. Daily frequency. Assets: btc, eth, xrp, ada, doge, ltc, bnb, dot, link, uni, aave, and 23 more.",
+      "description": "The core on-chain metrics of a crypto asset in one call, at daily frequency: price (USD/BTC), market cap, transactions, active addresses, hashrate, fees, issuance, supply, ROI and exchange flows. Not every asset has every metric.",
       "method": "GET",
       "operation_id": "onchain_metrics_asset",
       "parameters": [
@@ -64872,7 +66824,7 @@
       "toolset": "digital_infra"
     },
     {
-      "description": "Full daily history for any single on-chain metric. Available metrics: PriceUSD, PriceBTC, CapMrktCurUSD, TxCnt, TxTfrCnt, AdrActCnt, AdrBalCnt, HashRate, BlkCnt, FeeTotNtv, IssTotNtv, IssTotUSD, SplyCur, SplyExpFut10yr, ROI30d, ROI1yr, FlowInExNtv, FlowInExUSD, FlowOutExNtv, FlowOutExUSD.",
+      "description": "Daily history of one on-chain metric, the latest 365 days at most. Available metrics: PriceUSD, PriceBTC, CapMrktCurUSD, TxCnt, TxTfrCnt, AdrActCnt, AdrBalCnt, HashRate, BlkCnt, FeeTotNtv, IssTotNtv, IssTotUSD, SplyCur, SplyExpFut10yr, ROI30d, ROI1yr, FlowInExNtv, FlowInExUSD, FlowOutExNtv, FlowOutExUSD.",
       "method": "GET",
       "operation_id": "onchain_metrics_asset_history_metric",
       "parameters": [
@@ -64926,7 +66878,7 @@
       "sources": [
         "digital_infra"
       ],
-      "summary": "Single metric full history",
+      "summary": "Single metric history",
       "tags": [
         "Digital Economy and Infrastructure"
       ],
@@ -89990,6 +91942,103 @@
       "toolset": "energy"
     },
     {
+      "description": "Interest rate swap curves: for each curve its id, name, currency, tenors and its rates on the latest stored date, in percent. Rates are end of day, at most one set per date. history_start is the first stored date; no earlier history is available.",
+      "method": "GET",
+      "operation_id": "fixed_income_swaps_curves",
+      "parameters": [],
+      "path": "/api/v2/fixed-income/swaps/curves",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "fixed_income",
+      "sources": [
+        "fixed_income"
+      ],
+      "summary": "Swap curves",
+      "tags": [
+        "Fixed Income"
+      ],
+      "toolset": "fixed_income"
+    },
+    {
+      "description": "Daily rates of one interest rate swap curve by tenor, in percent, from start to end. Omit both for the whole stored history. history_start is the first stored date of the curve; no earlier history is available. One answer holds at most 1000 dates: a longer range returns its latest dates with truncated true, and an earlier end gives the dates before them.",
+      "method": "GET",
+      "operation_id": "fixed_income_swaps_curves_curve",
+      "parameters": [
+        {
+          "description": "Curve id from /api/v2/fixed-income/swaps/curves.",
+          "location": "path",
+          "name": "curve",
+          "required": true,
+          "schema": {
+            "description": "Curve id from /api/v2/fixed-income/swaps/curves.",
+            "examples": [
+              "OISUSD"
+            ],
+            "title": "Curve",
+            "type": "string"
+          }
+        },
+        {
+          "description": "First date (YYYY-MM-DD). Defaults to the first stored date.",
+          "location": "query",
+          "name": "start",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First date (YYYY-MM-DD). Defaults to the first stored date.",
+            "examples": [
+              "2026-12-07"
+            ],
+            "title": "Start"
+          }
+        },
+        {
+          "description": "Last date (YYYY-MM-DD). Defaults to the latest stored date.",
+          "location": "query",
+          "name": "end",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last date (YYYY-MM-DD). Defaults to the latest stored date.",
+            "examples": [
+              "2026-12-18"
+            ],
+            "title": "End"
+          }
+        }
+      ],
+      "path": "/api/v2/fixed-income/swaps/curves/{curve}",
+      "request_body_required": false,
+      "required_parameters": [
+        "curve"
+      ],
+      "source_family": "fixed_income",
+      "sources": [
+        "fixed_income"
+      ],
+      "summary": "Swap curve history",
+      "tags": [
+        "Fixed Income"
+      ],
+      "toolset": "fixed_income"
+    },
+    {
       "description": "The most recent completed US Treasury auctions with demand analytics: high / median / low yield, high-minus-median spread (bps), bid-to-cover, and bidder-group allotment shares (primary dealer, direct, indirect, SOMA as a percent of accepted). Optional security_type filter (Bill, Note, Bond). Source: US Treasury Fiscal Data (CC0).",
       "method": "GET",
       "operation_id": "fixed_income_treasury_auctions_results",
@@ -91225,7 +93274,149 @@
       "toolset": "fixed_income"
     },
     {
-      "description": "Curated futures roots with sector, exchange, currency and contract multiplier - including the volatility sector (settlement-basis roots). Filter by sector or exchange.",
+      "description": "The answer gives daily contracts traded and open interest across the whole exchange by asset class, for futures and options together, futures alone or options alone. It also states the first and newest trading day of the stored history.",
+      "method": "GET",
+      "operation_id": "futures_exchange_volume",
+      "parameters": [
+        {
+          "description": "The contracts to count: total (futures and options together), futures or options. The default is total.",
+          "example": "total",
+          "location": "query",
+          "name": "instrument",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "enum": [
+                  "total",
+                  "futures",
+                  "options"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contracts to count: total (futures and options together), futures or options. The default is total.",
+            "title": "Instrument"
+          }
+        },
+        {
+          "description": "The first date of the range (YYYY-MM-DD). The default is 30 days before end.",
+          "example": "2026-11-10",
+          "location": "query",
+          "name": "start",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first date of the range (YYYY-MM-DD). The default is 30 days before end.",
+            "title": "Start"
+          }
+        },
+        {
+          "description": "The last date of the range (YYYY-MM-DD). The default is the newest stored trading day.",
+          "example": "2026-12-10",
+          "location": "query",
+          "name": "end",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last date of the range (YYYY-MM-DD). The default is the newest stored trading day.",
+            "title": "End"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/exchange-volume",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Exchange volume and open interest by asset class",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "The feeder cattle index is the average cash price of feeder cattle over the seven days ending on each date, in US cents per pound. The answer gives its daily values and states the first and newest day of the stored history.",
+      "method": "GET",
+      "operation_id": "futures_feeder_cattle_index",
+      "parameters": [
+        {
+          "description": "The first date of the range (YYYY-MM-DD). The default is the first stored day.",
+          "example": "2026-12-01",
+          "location": "query",
+          "name": "start",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first date of the range (YYYY-MM-DD). The default is the first stored day.",
+            "title": "Start"
+          }
+        },
+        {
+          "description": "The last date of the range (YYYY-MM-DD). The default is the newest stored day.",
+          "example": "2026-12-10",
+          "location": "query",
+          "name": "end",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last date of the range (YYYY-MM-DD). The default is the newest stored day.",
+            "title": "End"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/feeder-cattle-index",
+      "request_body_required": false,
+      "required_parameters": [],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Feeder cattle index",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "Curated futures roots with sector, exchange, currency, contract multiplier, tick size, tick value and regular trading hours - including the volatility sector (settlement-basis roots). Filter by sector or exchange.",
       "method": "GET",
       "operation_id": "futures_roots",
       "parameters": [
@@ -91282,7 +93473,59 @@
       "toolset": "markets"
     },
     {
-      "description": "Front dated contract against a hand-mapped spot instrument, plus the price difference between each consecutive pair of listed contracts. basis_abs is the front contract price minus the spot price, and basis_pct is that difference as a percentage of spot; a positive number means the front trades above spot. Each calendar spread is the far contract price minus the near one. Energy roots use the daily EIA spot, which carries its own date and a stale flag; VX prices the chain from the exchange's daily settlement values (price_type=settlement). Quotes, not executable; fees, funding and execution costs are not included.",
+      "description": "Basis of the Moscow Exchange futures Si, Eu, CR, ED and GD against their spot, per contract with its expiry date: the Bank of Russia official rate for Si and Eu, the exchange's CNY/RUB rate for CR, the EUR/USD rate for ED and the gold spot for GD. The implied rate differential is ln(F / S) * 365 / days * 100, continuously compounded over the calendar days from the Moscow date of the contract's quote to its last trading date; for GD it is the implied carry, USD financing minus the gold lease rate.",
+      "method": "GET",
+      "operation_id": "futures_root_me_basis",
+      "parameters": [
+        {
+          "description": "Moscow Exchange futures root before .ME: Si, Eu, CR, ED or GD.",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Moscow Exchange futures root before .ME: Si, Eu, CR, ED or GD.",
+            "examples": [
+              "Si"
+            ],
+            "title": "Root",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Maximum listed contracts to price, nearest first.",
+          "location": "query",
+          "name": "max_contracts",
+          "required": false,
+          "schema": {
+            "default": 4,
+            "description": "Maximum listed contracts to price, nearest first.",
+            "examples": [
+              4
+            ],
+            "maximum": 12,
+            "minimum": 1,
+            "title": "Max Contracts",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}.ME/basis",
+      "request_body_required": false,
+      "required_parameters": [
+        "root"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Moscow Exchange futures basis and implied rate",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "Front dated contract against a hand-mapped spot instrument, plus the price difference between each consecutive pair of listed contracts. basis_abs is the front contract price minus the spot price, and basis_pct is that difference as a percentage of spot; a positive number means the front trades above spot. Each calendar spread is the far contract price minus the near one. Energy roots use the daily EIA spot, agricultural roots the USDA AMS daily cash report, metal roots a live dealer quote or the official copper cash settlement and softs roots an intergovernmental daily indicator; a dated spot carries its own date and a stale flag, and the metals dealer quote is the mid of a two-sided quote. VX prices the chain from the exchange's daily settlement values (price_type=settlement). Quotes, not executable; fees, funding and execution costs are not included.",
       "method": "GET",
       "operation_id": "futures_root_basis",
       "parameters": [
@@ -91330,6 +93573,100 @@
       "toolset": "markets"
     },
     {
+      "description": "Upcoming trading sessions of a futures root with open and close times in UTC and in the exchange's local time, plus its holidays and early closes in a date range. Dates outside the covered range are not listed: they are unknown, not holidays.",
+      "method": "GET",
+      "operation_id": "futures_root_calendar",
+      "parameters": [
+        {
+          "description": "Futures root symbol.",
+          "example": "CL",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Futures root symbol.",
+            "title": "Root",
+            "type": "string"
+          }
+        },
+        {
+          "description": "First date of the range (YYYY-MM-DD). Defaults to today in UTC.",
+          "example": "2026-12-18",
+          "location": "query",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First date of the range (YYYY-MM-DD). Defaults to today in UTC.",
+            "title": "From"
+          }
+        },
+        {
+          "description": "Last date of the range (YYYY-MM-DD). Defaults to 30 days after from; the range may span at most 366 days.",
+          "example": "2027-01-17",
+          "location": "query",
+          "name": "to",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last date of the range (YYYY-MM-DD). Defaults to 30 days after from; the range may span at most 366 days.",
+            "title": "To"
+          }
+        },
+        {
+          "description": "Number of upcoming sessions to return, from 1 to 20. Defaults to 5.",
+          "example": 5,
+          "location": "query",
+          "name": "count",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 20,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of upcoming sessions to return, from 1 to 20. Defaults to 5.",
+            "title": "Count"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}/calendar",
+      "request_body_required": false,
+      "required_parameters": [
+        "root"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Futures trading calendar",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
       "description": "Implied yield and carry for the rates futures roots: ZT, ZF, ZN, ZB, UB, ZQ and SR3. Treasury futures answers carry the cheapest-to-deliver cash bond, its conversion factor, accrued interest, invoice price, gross basis, carry, net basis, implied repo rate and the CTD's cash and futures-implied yields with the gap in basis points. ZQ and SR3 answer with 100 minus the price: the implied average EFFR or compounded SOFR, with the New York Fed reference rate and, for ZQ, the FOMC decision dates in the contract month. Indicative, not executable; fees and execution costs are not included. Roots outside these seven answer 404.",
       "method": "GET",
       "operation_id": "futures_root_carry",
@@ -91363,7 +93700,7 @@
       "toolset": "markets"
     },
     {
-      "description": "Dated-contract chain for a futures root: expiration, last price, open interest and volume per contract, front to back. Volatility roots (VX) list monthly AND weekly contracts (weekly flag) on a settlement basis.",
+      "description": "Dated-contract chain for a futures root: expiration, last price, open interest and volume per contract, front to back. Each contract carries last_trade_time, the time of its last trade, when the feed reports one. Volatility roots (VX) list monthly AND weekly contracts (weekly flag) on a settlement basis.",
       "keywords": [
         "wti crude oil",
         "brent crude oil (last day financial)",
@@ -91466,7 +93803,7 @@
       "toolset": "markets"
     },
     {
-      "description": "Term-structure (forward curve) snapshot: last price across consecutive expirations for a futures root, with a contango / backwardation label. Volatility roots (VX) price the curve from daily settlement values (price_type=settlement, settlement_date declared); weekly expirations join via include_weeklies=true.",
+      "description": "Term-structure (forward curve) snapshot: last price across consecutive expirations for a futures root, with a contango, backwardation, flat or mixed label (mixed when the front leg and the back leg each move more than 0.5% in opposite directions). Each point carries last_trade_time, the time of its last trade, when the feed reports one. Volatility roots (VX) price the curve from daily settlement values (price_type=settlement, settlement_date declared); weekly expirations join via include_weeklies=true.",
       "keywords": [
         "wti crude oil",
         "brent crude oil (last day financial)",
@@ -91581,7 +93918,7 @@
       "toolset": "markets"
     },
     {
-      "description": "OHLCV history for a futures root. Returns the continuous front-month series by default, or a specific dated contract when 'expiration' (YYYY-MM) is supplied. Use period OR start/end, not both. Volatility roots (VX) are settlement-basis (price_type=settlement, T-1 daily bars with a settle column): expiration also accepts an exact YYYY-MM-DD date (weekly contracts); with no expiration the current front monthly contract is served (contract=front_month) - no continuous series exists on a settlement basis.",
+      "description": "OHLCV history for a futures root. Returns the continuous front-month series by default, or a specific dated contract when 'expiration' (YYYY-MM) is supplied. Use period OR start/end, not both. DX has no continuous series: with no expiration its current front contract is served (contract=front_month). Volatility roots (VX) are settlement-basis (price_type=settlement, T-1 daily bars with a settle column): expiration also accepts an exact YYYY-MM-DD date (weekly contracts); with no expiration the current front monthly contract is served (contract=front_month) - no continuous series exists on a settlement basis. A root matches in any letter case (SI and si are silver), but a Moscow Exchange futures root such as Si, Eu, CR or BR answers 404 naming its .ME code under /api/v2/quotes.",
       "keywords": [
         "wti crude oil",
         "brent crude oil (last day financial)",
@@ -91653,7 +93990,7 @@
           }
         },
         {
-          "description": "1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max",
+          "description": "1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max. With no period and no start/end, the last month is served.",
           "example": "1y",
           "location": "query",
           "name": "period",
@@ -91667,7 +94004,7 @@
                 "type": "null"
               }
             ],
-            "description": "1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max",
+            "description": "1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max. With no period and no start/end, the last month is served.",
             "title": "Period"
           }
         },
@@ -91758,7 +94095,59 @@
       "toolset": "markets"
     },
     {
-      "description": "Enriched metadata for a futures root: sector, exchange, currency, contract multiplier, and front-contract quote details.",
+      "description": "Exchange holidays for the product group of a futures root in 2026 or 2027: whether the group is closed, stops early or trades on each date. Times are in the exchange's local time. A note on the answer says when the list leaves out early closes.",
+      "method": "GET",
+      "operation_id": "futures_root_holidays",
+      "parameters": [
+        {
+          "description": "Futures root symbol.",
+          "example": "ES",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Futures root symbol.",
+            "title": "Root",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Calendar year, 2026 or 2027. Defaults to the current year in the exchange's local time.",
+          "example": 2026,
+          "location": "query",
+          "name": "year",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calendar year, 2026 or 2027. Defaults to the current year in the exchange's local time.",
+            "title": "Year"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}/holidays",
+      "request_body_required": false,
+      "required_parameters": [
+        "root"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Futures holiday schedule",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "Enriched metadata for a futures root: sector, exchange, currency, contract multiplier, tick size, tick value, regular trading hours, and front-contract quote details.",
       "keywords": [
         "wti crude oil",
         "brent crude oil (last day financial)",
@@ -91840,6 +94229,98 @@
         "markets"
       ],
       "summary": "Futures contract info",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "Listed option expiries on a futures root for the business date named in the answer, with series, contract month, expiration and last trading dates, exercise style, settlement, underlying contract month and strike count. No option price or implied volatility is given.",
+      "method": "GET",
+      "operation_id": "futures_root_options",
+      "parameters": [
+        {
+          "description": "Futures root symbol.",
+          "example": "ES",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Futures root symbol.",
+            "title": "Root",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}/options",
+      "request_body_required": false,
+      "required_parameters": [
+        "root"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Futures option expiries",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "Strikes of one option expiry on a futures root, each with the call and put delta published for the business date. No option price or implied volatility is given.",
+      "method": "GET",
+      "operation_id": "futures_root_options_series_contract_month",
+      "parameters": [
+        {
+          "description": "Futures root symbol.",
+          "example": "ES",
+          "location": "path",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "Futures root symbol.",
+            "title": "Root",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Option series code, as listed by the expiries route.",
+          "example": "EW3",
+          "location": "path",
+          "name": "series",
+          "required": true,
+          "schema": {
+            "description": "Option series code, as listed by the expiries route.",
+            "title": "Series",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Contract month of the option (YYYY-MM).",
+          "example": "2026-12",
+          "location": "path",
+          "name": "contract_month",
+          "required": true,
+          "schema": {
+            "description": "Contract month of the option (YYYY-MM).",
+            "title": "Contract Month",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/{root}/options/{series}/{contract_month}",
+      "request_body_required": false,
+      "required_parameters": [
+        "root",
+        "series",
+        "contract_month"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Futures option strikes and delta",
       "tags": [
         "Finance"
       ],
@@ -93932,79 +96413,6 @@
       "toolset": "markets"
     },
     {
-      "description": "Lists prediction market events. The count parameter sets the number of events (default 10, maximum 50), featured keeps only featured events, tag_slug selects a topic and sort_key sets the order, 24-hour volume descending by default.",
-      "method": "GET",
-      "operation_id": "market_predictions_events",
-      "parameters": [
-        {
-          "description": "Number of records to return.",
-          "example": 10,
-          "location": "query",
-          "name": "count",
-          "required": false,
-          "schema": {
-            "default": 10,
-            "description": "Number of records to return.",
-            "maximum": 50,
-            "minimum": 1,
-            "title": "Count",
-            "type": "integer"
-          }
-        },
-        {
-          "description": "Filter to featured items only.",
-          "example": true,
-          "location": "query",
-          "name": "featured",
-          "required": false,
-          "schema": {
-            "default": true,
-            "description": "Filter to featured items only.",
-            "title": "Featured",
-            "type": "boolean"
-          }
-        },
-        {
-          "description": "Tag slug.",
-          "example": "trending",
-          "location": "query",
-          "name": "tag_slug",
-          "required": false,
-          "schema": {
-            "default": "trending",
-            "description": "Tag slug.",
-            "title": "Tag Slug",
-            "type": "string"
-          }
-        },
-        {
-          "description": "Sort key field.",
-          "example": "VOLUME24HR_DESC",
-          "location": "query",
-          "name": "sort_key",
-          "required": false,
-          "schema": {
-            "default": "VOLUME24HR_DESC",
-            "description": "Sort key field.",
-            "title": "Sort Key",
-            "type": "string"
-          }
-        }
-      ],
-      "path": "/api/v2/market/predictions/events",
-      "request_body_required": false,
-      "required_parameters": [],
-      "source_family": "markets",
-      "sources": [
-        "markets"
-      ],
-      "summary": "Prediction market events",
-      "tags": [
-        "Finance"
-      ],
-      "toolset": "markets"
-    },
-    {
       "description": "Returns the historical implied-probability price series for one or more prediction markets. The markets parameter is required; start_ts, interval and fidelity set the start, the update interval and the granularity.",
       "method": "GET",
       "operation_id": "market_predictions_prices",
@@ -94077,24 +96485,6 @@
         "markets"
       ],
       "summary": "Prediction market price history",
-      "tags": [
-        "Finance"
-      ],
-      "toolset": "markets"
-    },
-    {
-      "description": "Lists the topic tags that can be used to filter prediction market events. Responses are cached for 1 day.",
-      "method": "GET",
-      "operation_id": "market_predictions_tags",
-      "parameters": [],
-      "path": "/api/v2/market/predictions/tags",
-      "request_body_required": false,
-      "required_parameters": [],
-      "source_family": "markets",
-      "sources": [
-        "markets"
-      ],
-      "summary": "Prediction market tags",
       "tags": [
         "Finance"
       ],
@@ -95504,25 +97894,25 @@
       "toolset": "markets"
     },
     {
-      "description": "OHLCV historical data. Use period OR start/end, not both. Supports intraday intervals (1m, 2m, 5m, 15m, 30m, 60m, 90m, 1h) and daily+ (1d, 5d, 1wk, 1mo, 3mo). A long window is downsampled upstream; the response reports the granularity actually served.",
+      "description": "OHLCV historical data. Use period OR start/end, not both. Supports intraday intervals (1m, 2m, 5m, 15m, 30m, 60m, 90m, 1h) and daily+ (1d, 5d, 1wk, 1mo, 3mo). A long window is downsampled upstream; the response reports the granularity actually served. For .ME symbols, daily bars reach back as far as the hourly bars, up to two years.",
       "method": "GET",
       "operation_id": "quotes_symbol_historical",
       "parameters": [
         {
-          "description": "Stock, ETF or index ticker symbol, for example BRK-B, ^GSPC or OR.PA. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA). Not for currency pairs or futures.",
+          "description": "Stock, ETF or index ticker symbol, for example BRK-B, ^GSPC or OR.PA. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA). Moscow Exchange .ME symbols also serve bonds, currency pairs, futures and options.",
           "example": "AAPL",
           "location": "path",
           "name": "symbol",
           "required": true,
           "schema": {
-            "description": "Stock, ETF or index ticker symbol, for example BRK-B, ^GSPC or OR.PA. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA). Not for currency pairs or futures.",
-            "pattern": "^(?:\\^?[A-Za-z0-9]{1,10}(?:[.-][A-Za-z0-9]{1,4})?|[A-Za-z0-9]{6,20}\\.[Mm][Ee])$",
+            "description": "Stock, ETF or index ticker symbol, for example BRK-B, ^GSPC or OR.PA. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA). Moscow Exchange .ME symbols also serve bonds, currency pairs, futures and options.",
+            "pattern": "^(?:\\^?[A-Za-z0-9]{1,10}(?:[.-][A-Za-z0-9]{1,4})?|[A-Za-z0-9][A-Za-z0-9_]{5,19}\\.[Mm][Ee]|[A-Za-z0-9]{1,15}(?:\\.[A-Za-z0-9]{1,10}){1,2}\\.[Mm][Ee])$",
             "title": "Symbol",
             "type": "string"
           }
         },
         {
-          "description": "Lookback window: 1d, 5d, 7d, 60d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd or max. Alias of `range`. Give a window or start/end, not both.",
+          "description": "Lookback window: 1d, 5d, 7d, 60d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd or max. Alias of `range`. Give a window or start/end, not both. With neither, the last month is served (.ME symbols: the full history).",
           "example": "1y",
           "location": "query",
           "name": "period",
@@ -95551,7 +97941,7 @@
                 "type": "null"
               }
             ],
-            "description": "Lookback window: 1d, 5d, 7d, 60d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd or max. Alias of `range`. Give a window or start/end, not both.",
+            "description": "Lookback window: 1d, 5d, 7d, 60d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd or max. Alias of `range`. Give a window or start/end, not both. With neither, the last month is served (.ME symbols: the full history).",
             "title": "Period"
           }
         },
@@ -96842,7 +99232,7 @@
       "toolset": "markets"
     },
     {
-      "description": "Classical technical indicators computed from the symbol's daily OHLCV history: SMA (20/50/200), EMA (12/26), MACD (12-26-9), RSI (14), Bollinger Bands (20, 2), Stochastic Oscillator (14/3), ATR (14), and OBV. All values reference the most recent bar. Two plain-English signals are derived: RSI regime (overbought/oversold/neutral) and trend (bullish if SMA-50 is above SMA-200, bearish otherwise). Uses a 1-year daily history window by default (250+ bars).",
+      "description": "Classical technical indicators and an aggregate technical rating computed from the symbol's OHLCV bars at the chosen `interval` (default 1d; also 5m, 15m, 30m, 1h, 1wk, 1mo): SMA (20/50/200), EMA (12/26), MACD (12-26-9), RSI (14), Bollinger Bands (20, 2), Stochastic Oscillator (14/3), ATR (14) and OBV on the most recent bar, with an RSI regime and a trend signal (bullish if SMA-50 is above SMA-200). The rating counts the buy, neutral and sell votes of 11 oscillators and 15 moving averages on the last bar, from STRONG_SELL to STRONG_BUY; an indicator without enough bars abstains and is not counted. At 1wk and 1mo `as_of` is the start of the last period, and `data_through` is the trading day of the latest close in it; `meta.data_time` gives that day. At 5m to 1h `as_of` is the UTC start of the last bar, regular trading hours only.",
       "method": "GET",
       "operation_id": "quotes_symbol_technical_analysis",
       "parameters": [
@@ -96857,6 +99247,28 @@
             "title": "Symbol",
             "type": "string"
           }
+        },
+        {
+          "description": "Bar interval for the indicators and the rating.",
+          "example": "1d",
+          "location": "query",
+          "name": "interval",
+          "required": false,
+          "schema": {
+            "default": "1d",
+            "description": "Bar interval for the indicators and the rating.",
+            "enum": [
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "1d",
+              "1wk",
+              "1mo"
+            ],
+            "title": "Interval",
+            "type": "string"
+          }
         }
       ],
       "path": "/api/v2/quotes/{symbol}/technical-analysis",
@@ -96868,7 +99280,7 @@
       "sources": [
         "markets"
       ],
-      "summary": "Technical indicators",
+      "summary": "Technical indicators and technical rating",
       "tags": [
         "Finance"
       ],
@@ -96966,6 +99378,89 @@
         "markets"
       ],
       "summary": "Fundamental timeseries (any of 974+ fields)",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
+      "description": "The anonymous trades tape of one session: price, size, value and the aggressor side of every reported trade, in venue order, paged by limit and offset. Served for .ME symbols from the stored tapes; an explicit date asks one session, the default is the newest stored session that carries the symbol. The tape is delayed 15 minutes by the venue and collected once after each session's close.",
+      "method": "GET",
+      "operation_id": "quotes_symbol_trades",
+      "parameters": [
+        {
+          "description": "Exchange symbol, for example SBER.ME. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA).",
+          "example": "SBER.ME",
+          "location": "path",
+          "name": "symbol",
+          "required": true,
+          "schema": {
+            "description": "Exchange symbol, for example SBER.ME. A share class takes a hyphen (BRK-B); a dot marks a venue (BP.L, OR.PA).",
+            "pattern": "^(?:\\^?[A-Za-z0-9]{1,10}(?:[.-][A-Za-z0-9]{1,4})?|[A-Za-z0-9][A-Za-z0-9_]{5,19}\\.[Mm][Ee]|[A-Za-z0-9]{1,15}(?:\\.[A-Za-z0-9]{1,10}){1,2}\\.[Mm][Ee])$",
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Trades per page, 1 to 1000.",
+          "example": 100,
+          "location": "query",
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 100,
+            "description": "Trades per page, 1 to 1000.",
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Trades to skip from the start of the session's tape.",
+          "example": 0,
+          "location": "query",
+          "name": "offset",
+          "required": false,
+          "schema": {
+            "default": 0,
+            "description": "Trades to skip from the start of the session's tape.",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Session date, YYYY-MM-DD; the newest stored session by default.",
+          "example": "2026-12-11",
+          "location": "query",
+          "name": "date",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Session date, YYYY-MM-DD; the newest stored session by default.",
+            "format": "date",
+            "title": "Date"
+          }
+        }
+      ],
+      "path": "/api/v2/quotes/{symbol}/trades",
+      "request_body_required": false,
+      "required_parameters": [
+        "symbol"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Trades tape",
       "tags": [
         "Finance"
       ],
@@ -99790,5 +102285,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "ff95967c7f9c7a0f95bf765843125fd43e45bf39a1a8ca17b97026093ad4f502"
+  "spec_sha256": "52b4ec0bad3c9173f84f2870c4703fda3b6722dae1afc5e07ddd9dc88050836d"
 }

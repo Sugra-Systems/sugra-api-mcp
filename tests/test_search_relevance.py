@@ -1837,6 +1837,45 @@ def test_a_question_that_says_index_keeps_the_index_quote(catalog, query: str) -
     assert "cboe_index_symbol" in ids, ids
 
 
+def test_one_word_of_a_longer_alias_expansion_alone_scores_only_when_asked() -> None:
+    """"gdp" expands to "gross domestic product" and "national accounts"; the
+    "product" of a dairy product sales report and the "national" of a
+    national VAT table are no GDP, unless the question says the word itself.
+    An operation that says "national" only in its description keeps it: the
+    cross-country indicators panel lost its first answer to dozens of GDP
+    questions without it."""
+    from sugra_api_mcp.catalog.models import Endpoint
+    from sugra_api_mcp.catalog.search import _expansion_terms, _profile
+
+    dairy = _profile(Endpoint(operation_id="dairy_product_sales", method="GET",
+                              path="/dairy", summary="Weekly dairy product sales", toolset=""))
+    vat = _profile(Endpoint(operation_id="national_tax_vat_rates", method="GET",
+                            path="/vat", summary="VAT rates", toolset=""))
+    panel = _profile(Endpoint(operation_id="indicators_panel", method="GET", path="/panel",
+                              summary="Indicators panel", toolset="",
+                              description="Official national series."))
+    gdp = _profile(Endpoint(operation_id="gdp_by_country", method="GET", path="/gdp",
+                            summary="Gross domestic product by country", toolset=""))
+    hicp = _profile(Endpoint(operation_id="stock_index_quote", method="GET", path="/q",
+                             summary="Stock index quote", toolset=""))
+    assert "product" not in _expansion_terms(dairy, "gross domestic product", ["gdp"])
+    assert "product" in _expansion_terms(dairy, "gross domestic product", ["dairy", "product"])
+    assert "national" not in _expansion_terms(vat, "national accounts", ["gdp"])
+    assert "national" in _expansion_terms(panel, "national accounts", ["gdp"])
+    assert _expansion_terms(gdp, "gross domestic product", ["gdp"]) == [
+        "gross", "domestic", "product"]
+    # "index" in the middle of an expansion scores alone, as it always did.
+    assert "index" in _expansion_terms(hicp, "harmonised index of consumer prices", ["hicp"])
+
+
+def test_a_word_of_gdp_alone_lifts_no_operation_above_its_answer(catalog) -> None:
+    """The weekly dairy product sales report and the VAT table outside the EU
+    tied the Penn World Table for "Venezuelan GDP" on "product" and "national"
+    alone, and the tie-break put them first."""
+    ids = [h["operation_id"] for h in search_catalog(catalog, "Venezuelan GDP", limit=5)]
+    assert not {"commodities_agriculture_dairy_product_sales", "national_tax_vat_rates"} & set(ids), ids
+
+
 @pytest.mark.parametrize("query", [
     "TTF gas price", "European natural gas price TTF this winter", "WTI crude oil price",
 ])
@@ -5412,6 +5451,37 @@ def test_a_confidence_question_that_names_its_source_ranks_that_source_first(
     the OECD indicator for a question that names no country; a question that
     names the survey's own source still finds that source first."""
     answer_row(catalog, query, lambda row: row["operation_id"].startswith(prefix))
+
+
+@pytest.mark.parametrize("query", ["unemployment data", "inflation data", "GDP data"])
+def test_a_common_word_of_a_source_prefix_names_no_source(catalog, query: str) -> None:
+    """"data" is a word of the Hong Kong source's prefix, data_gov_, and of
+    countless questions that name no source: its operations stay below the
+    answers for whichever country is meant."""
+    top_3 = [h["operation_id"] for h in search_catalog(catalog, query, limit=3)]
+    assert not [op for op in top_3 if op.startswith("data_gov_")], top_3
+
+
+def test_a_source_is_named_by_its_own_prefix_word_never_by_a_family_word() -> None:
+    from sugra_api_mcp.catalog.models import Endpoint
+    from sugra_api_mcp.catalog.search import _source_name_words
+
+    def words(op: str) -> frozenset[str]:
+        return _source_name_words(Endpoint(operation_id=op, method="GET", path="/x"))
+
+    assert "cbs" in words("statistical_agencies_cbs_israel_confidence_series")
+    assert "nbb" in words("central_banks_nbb_consumer_confidence")
+    assert not {"statistical", "agencies"} & words("statistical_agencies_cbs_confidence_series")
+    assert not {"central", "banks"} & words("central_banks_nbb_consumer_confidence")
+    assert words("macro_country_tables_table") == frozenset()
+
+
+def test_a_source_a_country_table_names_only_in_its_description_keeps_its_rank(catalog) -> None:
+    """The consumer confidence country table says in its description that its
+    Israel row comes from the CBS; that word put both country tables and the
+    OECD indicator above every CBS operation for "CBS consumer confidence"."""
+    ids = [row["operation_id"] for row in search_catalog(catalog, "CBS consumer confidence", limit=5)]
+    assert ids[0].startswith("statistical_agencies_cbs_"), ids
 
 
 _INDICATOR_KEY_RE = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
