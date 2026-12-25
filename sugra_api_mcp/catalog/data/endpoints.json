@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-12-25T10:03:12Z",
+  "built_at": "2026-12-25T19:17:27Z",
   "endpoint_count": 1710,
   "endpoints": [
     {
@@ -16785,7 +16785,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Current funding rate of the asset's perpetual futures, normalized to an 8-hour\nperiod and weighted by each venue's open interest. A positive rate means long\npositions pay short ones: a crowded-long market. Refreshes every 2 minutes.",
+      "description": "Current funding rate of the asset's perpetual futures, normalized to an 8-hour\nperiod and weighted by each venue's open interest. A positive rate means long\npositions pay short ones: a crowded-long market. `by_venue` gives each exchange's\nown rate and open interest. Refreshes every 2 minutes.",
       "method": "GET",
       "operation_id": "crypto_derivatives_asset_funding",
       "parameters": [
@@ -16820,7 +16820,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Funding rate history of the asset's perpetual futures, from the venues that\npublish an hourly funding rate. That is fewer venues than the current funding rate\ncovers: a venue is in the history only where each of its rates states the period it\ncovers. Each venue's hourly rates are scaled to an 8-hour rate and averaged per UTC\nbucket; the buckets are then averaged across venues with equal weight. Only\ncompleted buckets are returned.",
+      "description": "Funding rate history of the asset's perpetual futures, from the venues that\npublish an hourly funding rate. That is fewer venues than the current funding rate\ncovers: a venue is in the history only where each of its rates states the period it\ncovers. Each venue's hourly rates are scaled to an 8-hour rate and averaged per UTC\nbucket; the buckets are then averaged across venues with equal weight, and each\nbucket's `by_venue` gives each exchange's own mean. Only completed buckets are\nreturned.",
       "method": "GET",
       "operation_id": "crypto_derivatives_asset_funding_history",
       "parameters": [
@@ -16888,7 +16888,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Long/short account ratio of the asset's perpetual futures: the share of accounts\nholding a net long position against those holding a net short one, averaged across\nvenues with equal weight. The last point is the current reading. A positioning\nsignal, not a measure of position size.",
+      "description": "Long/short account ratio of the asset's perpetual futures: the share of accounts\nholding a net long position against those holding a net short one, averaged across\nvenues with equal weight; each reading's `by_venue` gives each exchange's own\nshares. The last point is the current reading. A positioning signal, not a\nmeasure of position size.",
       "method": "GET",
       "operation_id": "crypto_derivatives_asset_long_short",
       "parameters": [
@@ -16956,7 +16956,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Mark price of the asset's perpetual futures (the price positions are valued and\nliquidated at), weighted by open interest across venues, beside the spot index\nprice and the premium of mark over index. Refreshes every 2 minutes.",
+      "description": "Mark price of the asset's perpetual futures (the price positions are valued and\nliquidated at), weighted by open interest across venues, beside the spot index\nprice and the premium of mark over index. `by_venue` gives each exchange's own\nmark, index and premium. Refreshes every 2 minutes.",
       "method": "GET",
       "operation_id": "crypto_derivatives_asset_mark_price",
       "parameters": [
@@ -16991,7 +16991,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Current open interest of the asset's perpetual futures in USD, summed across\nvenues: the value of all positions still open. Refreshes every 2 minutes.",
+      "description": "Current open interest of the asset's perpetual futures in USD, summed across\nvenues: the value of all positions still open. `by_venue` gives each exchange's\nown value. Refreshes every 2 minutes.",
       "method": "GET",
       "operation_id": "crypto_derivatives_asset_open_interest",
       "parameters": [
@@ -17026,7 +17026,7 @@
       "toolset": "crypto"
     },
     {
-      "description": "Open interest history of the asset's perpetual futures in USD. Covers fewer\nvenues than the current value: only those that publish a USD history. A reading\nis returned when every answering venue reports that time, so the sum is never\nmixed across venue sets.",
+      "description": "Open interest history of the asset's perpetual futures in USD. Covers fewer\nvenues than the current value: only those that publish a USD history. A reading\nis returned when every answering venue reports that time, so the sum is never\nmixed across venue sets; each reading's `by_venue` gives each exchange's own\nvalue.",
       "method": "GET",
       "operation_id": "crypto_derivatives_asset_open_interest_history",
       "parameters": [
@@ -57578,6 +57578,21 @@
           "freq": "annual",
           "key": "us/cargsp",
           "title": "Real Gross Domestic Product: All Industry Total in California"
+        },
+        {
+          "freq": "daily",
+          "key": "us/cbbtcusd",
+          "title": "Coinbase Bitcoin"
+        },
+        {
+          "freq": "daily",
+          "key": "us/cbethusd",
+          "title": "Coinbase Ethereum"
+        },
+        {
+          "freq": "daily",
+          "key": "us/cbltcusd",
+          "title": "Coinbase Litecoin"
         },
         {
           "freq": "weekly",
@@ -102285,5 +102300,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "52b4ec0bad3c9173f84f2870c4703fda3b6722dae1afc5e07ddd9dc88050836d"
+  "spec_sha256": "3e96d37118b2ffee55123eb4d52a02bd12117221af11525b394e531f0fb22b5e"
 }
