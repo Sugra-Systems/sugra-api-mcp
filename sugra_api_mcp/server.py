@@ -597,7 +597,8 @@ CROSS_MARKET_RECIPE = (
     "day is no market move.\n"
     "6. Today's gap against its own history: the mean, the range and how far today sits "
     "from them.\n"
-    "When a part cannot be found, say which one is missing."
+    "Skip a part that does not apply to the legs, such as an expiry or a roll for a spot "
+    "leg. When a part that applies cannot be found, say which one is missing."
 )
 SERVER_INSTRUCTIONS = (
     "Sugra MCP - read-only Sugra Data across markets, macro, entities, news, network "
