@@ -204,6 +204,7 @@ def test_the_instructions_carry_the_cross_market_recipe() -> None:
         "One time zone",
         "Roll days marked",
         "against its own history",
+        "does not apply to the legs",
         "say which one is missing",
     ):
         assert words in CROSS_MARKET_RECIPE, words
