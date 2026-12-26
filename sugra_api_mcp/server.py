@@ -580,12 +580,30 @@ MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024
 # The initialize instructions, one text for every client profile: the SDK
 # answers initialize before the client has named itself to any code of ours,
 # so the text names only tools every profile is listed (list_toolsets,
-# list_sources) and leaves each tool's use to its own description.
+# list_sources) and leaves each tool's use to its own description. The second
+# paragraph is the shape of a full answer to a cross-market question: without
+# it a model answers a spread with each market's own front contract, mixed
+# time zones and no carry, so the gap it reports means nothing.
+CROSS_MARKET_RECIPE = (
+    "A question that compares one underlying in two markets (a spread, a basis, a future "
+    "against spot, one exchange against another) is answered in full with six parts:\n"
+    "1. Both legs at the same expiry month, not each market's own front contract.\n"
+    "2. The spot price of each leg.\n"
+    "3. The forward points and the interest rate of each currency, so the gap splits into "
+    "the carry those rates imply and the rest.\n"
+    "4. One time zone: each exchange stamps its bars in its own local time, so convert both "
+    "legs to one zone and compare only the hours when both markets trade.\n"
+    "5. Roll days marked: a futures leg jumps in one step on a roll, and a gap across that "
+    "day is no market move.\n"
+    "6. Today's gap against its own history: the mean, the range and how far today sits "
+    "from them.\n"
+    "When a part cannot be found, say which one is missing."
+)
 SERVER_INSTRUCTIONS = (
     "Sugra MCP - read-only Sugra Data across markets, macro, entities, news, network "
     "and earth. Each listed tool's description says what it returns, and its input schema "
     "describes each input it takes. list_toolsets and list_sources show the areas of the "
-    "catalog behind them."
+    "catalog behind them.\n\n" + CROSS_MARKET_RECIPE
 )
 
 mcp = SugraFastMCP(

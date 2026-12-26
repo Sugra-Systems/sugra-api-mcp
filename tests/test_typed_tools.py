@@ -22,6 +22,7 @@ from sugra_api_mcp.server import (
     CHATGPT_PROFILE,
     CHATGPT_UNLISTED_TOOLS,
     CHATGPT_UNLISTED_TYPED_TOOLS,
+    CROSS_MARKET_RECIPE,
     DEFAULT_PROFILE,
     OAUTH_SECURITY_SCHEMES,
     SERVER_INSTRUCTIONS,
@@ -187,6 +188,29 @@ async def test_the_texts_every_client_reads_name_only_tools_every_profile_is_lis
             assert str(schema.get("description") or "").strip(), (tool["name"], name)
     # No profile is told of raw endpoint access it may not be listed.
     assert "endpoint" not in plane_error["retry_hint"]
+
+
+def test_the_instructions_carry_the_cross_market_recipe() -> None:
+    # A cross-market question is answered in six parts, and every client
+    # reads them at initialize. The recipe names no tool, so no
+    # profile is pointed at one it may not be listed.
+    assert SERVER_INSTRUCTIONS.endswith("\n\n" + CROSS_MARKET_RECIPE)
+    parts = re.findall(r"^(\d)\. ", CROSS_MARKET_RECIPE, re.MULTILINE)
+    assert parts == ["1", "2", "3", "4", "5", "6"]
+    for words in (
+        "same expiry month",
+        "spot price of each leg",
+        "forward points and the interest rate",
+        "One time zone",
+        "Roll days marked",
+        "against its own history",
+        "say which one is missing",
+    ):
+        assert words in CROSS_MARKET_RECIPE, words
+    assert len(CROSS_MARKET_RECIPE) <= 1200
+    assert not re.search(r"[a-z]+_[a-z]+", CROSS_MARKET_RECIPE)
+    assert not _VENDOR_NAMES.search(CROSS_MARKET_RECIPE)
+    assert "\u2014" not in SERVER_INSTRUCTIONS
 
 
 def test_the_profile_follows_client_info_then_user_agent() -> None:
