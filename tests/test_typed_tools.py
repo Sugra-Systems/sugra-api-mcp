@@ -204,8 +204,11 @@ def test_the_instructions_carry_the_cross_market_recipe() -> None:
         "One time zone",
         "Roll days marked",
         # A roll day's change is the step between two contracts plus a real
-        # move: only the step comes out, and an adjusted series has none.
+        # move: only the step comes out, measured between the two contracts
+        # at one moment (bars of different hours would mix a move into it),
+        # and an adjusted series has none.
         "step between the two contracts' prices",
+        "gap between the two contracts at the same moment",
         "already roll-adjusted",
         "keep the rest of that day's change",
         "against its own history",
