@@ -276,7 +276,7 @@ def test_the_basis_instrument_leads_whatever_its_position() -> None:
 def test_the_futures_roots_are_kept_in_one_place() -> None:
     from sugra_api_mcp.catalog import instruments
 
-    assert instruments._TRADER_CASE_ROOTS == {"Si", "Eu", "Cr"}
+    assert {"Si", "Eu", "Cr"} == instruments._TRADER_CASE_ROOTS
     assert {root.upper() for root in instruments._TRADER_CASE_ROOTS} == {
         root.upper() for root in instruments._BASIS_ROOTS}
     assert all(root in instruments._ROOTS for root in instruments._BASIS_ROOTS)

@@ -76,7 +76,6 @@ _ROOTS = {**_QUARTERLY_ROOTS, **_MONTHLY_ROOTS}
 # as the symbol writes them. The one list of the futures roots a trader names
 # in a query: the trader-case spellings below come out of it.
 _BASIS_ROOTS: tuple[str, ...] = ("Si", "Eu", "CR")
-assert all(root in _ROOTS for root in _BASIS_ROOTS)
 # A root written as a trader writes it, mixed case (Si, Eu, Cr), names the
 # contract whatever else the query says once a second such root or the rouble
 # stands beside it ("Si/Cr spread").
