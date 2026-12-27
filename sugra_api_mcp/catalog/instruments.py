@@ -212,9 +212,13 @@ def _root_of(spelling: str) -> str | None:
 
 
 def _basis_root_of(spelling: str) -> str | None:
-    """The root the basis operation takes for a spelling, in any letter case:
-    the question already asks for a basis in Russia, so "EU" and "SI" name the
-    roots Eu and Si there, as they do not on the quote operations."""
+    """The root the basis operation takes for a spelling, in any letter case.
+
+    It is read only on a question that asks for a basis and is either on the
+    Moscow exchange already (its name, a .ME symbol, one of its own codes) or
+    names Russia: there "EU" and "SI" name the roots Eu and Si, as they do not
+    on the quote operations, and on another exchange (SI, silver on CME) they
+    are never read as these roots."""
     return next((root for root in _BASIS_ROOTS if root.upper() == spelling.upper()), None)
 
 
@@ -303,13 +307,18 @@ def detect_instruments(query: str, today: date) -> list[Instrument]:
     # (SiH7, SiH7.ME) as well as from the bare word; the contract keeps its own
     # quote instrument beside the basis route.
     if _BASIS_RE.search(query) and (on_exchange or _RUSSIA_RE.search(query)):
-        named = [(word.group(), word.start()) for word in words if word.start() not in claimed]
-        named += [(match.group(1), match.start()) for match in _CONTRACT_RE.finditer(query)]
-        for spelling, position in sorted(named, key=lambda item: item[1]):
+        # Each entry is the spelling the root is read from, the words of the
+        # query that named it (the whole contract, SiH7, for a written one)
+        # and where they stand.
+        named = [(word.group(), word.group(), word.start())
+                 for word in words if word.start() not in claimed]
+        named += [(match.group(1), match.group(), match.start())
+                  for match in _CONTRACT_RE.finditer(query)]
+        for spelling, text, position in sorted(named, key=lambda item: item[2]):
             root = _basis_root_of(spelling)
             if root is not None:
                 add(Instrument(root, f"{_ROOTS[root][1]} basis against spot: pass {root} as root",
-                               _BASIS_OPERATIONS, spelling, position=position, basis=True))
+                               _BASIS_OPERATIONS, text, position=position, basis=True))
     # A share code only beside the exchange's name: a root or a .ME symbol
     # alone does not make every word in capitals a share.
     if _EXCHANGE_WORDS_RE.search(query):
