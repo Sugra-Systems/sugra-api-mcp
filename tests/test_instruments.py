@@ -201,6 +201,15 @@ def test_the_traders_query_ranks_every_leg() -> None:
     ("CR basis Moscow", "CR"),
     ("Eu basis Moscow", "Eu"),
     ("cr basis Russia", "CR"),
+    # The root in any letter case is the canonical root.
+    ("EU basis Moscow", "Eu"),
+    ("SI basis Moscow", "Si"),
+    ("eu basis Russia", "Eu"),
+    # A contract the query writes out names its root.
+    ("SiH7 basis Moscow", "Si"),
+    ("SiH7.ME basis Moscow", "Si"),
+    ("CRM7 basis Moscow", "CR"),
+    ("EuH7.ME basis", "Eu"),
 ])
 def test_a_basis_question_ranks_the_basis_route_first_with_its_root(query: str, root: str) -> None:
     top = _top(query, limit=3)[0]
@@ -235,12 +244,42 @@ def test_a_basis_question_beside_the_exchange_lists_the_basis_before_the_quote()
     # No basis asked, or none placed in Russia, or a unit of a rate: no root.
     ("Si Moscow", []),
     ("Si basis", []),
-    ("EU basis Moscow", []),
+    ("EU basis Moscow", ["Eu"]),
+    ("SI basis Moscow", ["Si"]),
+    ("SiH7 basis Moscow", ["Si", "SiH7.ME"]),
+    ("SiH7.ME basis Moscow", ["Si", "SiH7.ME"]),
+    ("MOEX basis RIH7", ["RIH7.ME"]),
+    ("SiH7 Moscow", ["SiH7.ME"]),
     ("Si basis points Moscow", []),
     ("silver futures SI basis", []),
 ])
 def test_the_basis_root_a_query_names(query: str, expected: list[str]) -> None:
     assert _symbols(query) == expected
+
+
+def test_a_basis_question_with_a_contract_keeps_the_quote_after_the_basis() -> None:
+    hits = _top("SiH7 basis Moscow", limit=3)
+    assert [hit["operation_id"] for hit in hits] == [
+        "futures_root_me_basis", "quotes_symbol_price", "quotes_symbol_historical",
+    ]
+    assert [entry["symbol"] for entry in hits[1]["instruments"]] == ["SiH7.ME"]
+
+
+def test_the_basis_instrument_leads_whatever_its_position() -> None:
+    # The basis route is marked, not found by its operations: it leads even
+    # when the contract is written first.
+    found = detect_instruments("SiH7 Eu basis Moscow", CHRISTMAS)
+    assert [instrument.symbol for instrument in found][:2] == ["Si", "Eu"]
+    assert [instrument.basis for instrument in found] == [True, True, False]
+
+
+def test_the_futures_roots_are_kept_in_one_place() -> None:
+    from sugra_api_mcp.catalog import instruments
+
+    assert instruments._TRADER_CASE_ROOTS == {"Si", "Eu", "Cr"}
+    assert {root.upper() for root in instruments._TRADER_CASE_ROOTS} == {
+        root.upper() for root in instruments._BASIS_ROOTS}
+    assert all(root in instruments._ROOTS for root in instruments._BASIS_ROOTS)
 
 
 def test_a_basis_hint_names_no_exchange_or_supplier() -> None:
