@@ -30,6 +30,8 @@ The local package exposes eight gateway tools:
 
 The server ships a bundled catalog of the full endpoint surface, so discovery (search, describe, toolsets) runs locally without network calls; only actual data requests hit the API.
 
+A query that names a listed instrument by a trader's code finds the operations that take its symbol first, and each of those hits carries `instruments`: the `symbol` to call it with, what the instrument is and, for a dated future, the `next` contract. A futures root such as `Si`, `CR` or `BR` beside the Russian exchange's name or a `.ME` symbol reads as its nearest contract (`SiH7.ME`) on `quotes_symbol_price` and `quotes_symbol_historical`; a currency pair written as one word (`USDCNH`, `EURUSD`) or with the offshore yuan reads as a spot symbol (`CNH=X`, `EURUSD=X`), and beside the word "futures" as its US currency future (`CNH=F`, `6E=F`), on `market_chart_symbol` and `market_batch_quotes`. When `fetch_data` asks for the symbol it lists them at `query_instruments`. A 400 from a quote operation for an `=X` or `=F` symbol carries a `retry_hint` naming the chart and the batch quotes.
+
 `describe_endpoint` returns computed `agent_hints` per endpoint so agents can budget time and parallelism before calling:
 
 - `duration_class` - `fast` (under ~2s, snapshot-backed), `slow` (live upstream proxying, occasionally 15s+), or `heavy` (per-item upstream work, large batches can exceed the gateway timeout)

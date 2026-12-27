@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, date, datetime
 from itertools import pairwise
 from typing import Any
 
@@ -53,6 +54,7 @@ from .aliases import (
     topic_default_operations,
     with_statistic_words,
 )
+from .instruments import detect_instruments
 from .macro_keys import (
     euro_area_words,
     match_macro_key_series,
@@ -1229,8 +1231,12 @@ def search_catalog(
     toolset: str | None = None,
     source: str | None = None,
     limit: int = 10,
+    today: date | None = None,
 ) -> list[dict[str, Any]]:
     """Search catalog operations by free-text query.
+
+    ``today`` dates the nearest futures contract a trader's code names
+    (default: the current UTC date).
 
     Raises ValueError for a query past the bounds; the tools and the CLI refuse
     such a query with query_limit_error before they call this.
@@ -2003,6 +2009,45 @@ def search_catalog(
                 scored[i] = (max(floor - 1, 1), endpoint, [*why, _reason("clamped-below", "live")])
                 held[endpoint.operation_id] = (True, f"\U0010ffff{endpoint.operation_id}")
 
+    # Structural guarantee: a listed instrument the query names by a trader's
+    # code (Si, Cr, USDCNH, a .ME symbol) ranks the operations that serve its
+    # symbol first, in the order the query names the instruments, and each of
+    # those hits lists the symbols to call it with. No operation's text holds
+    # those codes: a query for the Si future against the rouble found the
+    # currency conversion and the US futures routes, "USDCNH offshore yuan
+    # spot" an ETF quote and weather zones, while SiH7.ME and CNH=X answered
+    # on the quote and chart operations (2026-12-24).
+    instrument_symbols: dict[str, list[dict[str, str]]] = {}
+    instrument_names: dict[str, str] = {}
+    for instrument in detect_instruments(query, today or datetime.now(UTC).date()):
+        for operation in instrument.operations:
+            instrument_symbols.setdefault(operation, []).append(instrument.entry())
+            instrument_names.setdefault(operation, instrument.name)
+    leading = []
+    for operation in instrument_symbols:
+        try:
+            endpoint = catalog.get(operation)
+        except KeyError:
+            continue
+        if _in_scope(endpoint, toolset, source):
+            leading.append(endpoint)
+    if leading:
+        top = max((score for score, _, _ in scored), default=0)
+        position = {endpoint.operation_id: i for i, (_, endpoint, _) in enumerate(scored)}
+        for rank, endpoint in enumerate(leading):
+            operation = endpoint.operation_id
+            marks = [_reason("name", instrument_names[operation]), _reason("first", "instrument")]
+            lifted = top + len(leading) - rank
+            if operation in position:
+                _, _, why = scored[position[operation]]
+                scored[position[operation]] = (lifted, endpoint, list(dict.fromkeys([*marks, *why]))[:6])
+            else:
+                scored.append((lifted, endpoint, marks))
+            held.pop(operation, None)
+            place_only.discard(operation)
+    instrument_symbols = {endpoint.operation_id: instrument_symbols[endpoint.operation_id]
+                          for endpoint in leading}
+
     scored = [item for item in scored if item[0] > 0]
     # A generic word carries no hit on its own once another hit above the
     # score cut matches a word of three letters or more that is not generic:
@@ -2045,6 +2090,10 @@ def search_catalog(
             # them by.
             **(_key_fields(endpoint.operation_id, macro_matches[endpoint.operation_id])
                if endpoint.operation_id in macro_matches else {}),
+            # The listed instruments the query names, with the symbol to call
+            # this operation with.
+            **({"instruments": instrument_symbols[endpoint.operation_id]}
+               if endpoint.operation_id in instrument_symbols else {}),
             "score": score,
             "why": why,
         }
