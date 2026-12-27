@@ -581,7 +581,11 @@ async def _run(typed: TypedTool, *, operation_id: str, arguments: dict[str, Any]
         }
     # call_endpoint's body without its span: the span is the typed tool's
     # own, so the call is not counted twice.
-    result = await gateway.call_operation(operation_id=operation_id, params=dict(arguments))
+    previous = gateway.ACCEPTED_PARAMS.set(frozenset(typed.accepted))
+    try:
+        result = await gateway.call_operation(operation_id=operation_id, params=dict(arguments))
+    finally:
+        gateway.ACCEPTED_PARAMS.reset(previous)
     return minimize_response(result)
 
 

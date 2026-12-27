@@ -41,6 +41,14 @@ def at(payload: Any, path: str) -> Any:
     return node
 
 
+def records_of(held: Any) -> list[Any]:
+    """The records at a list's place: the list, or the rows of the compact
+    table price bars become, each as a record again."""
+    if isinstance(held, list):
+        return held
+    return [dict(zip(held["columns"], row, strict=True)) for row in held["rows"]]
+
+
 def client_serving(body: Any) -> SugraClient:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=body, request=request)

@@ -772,7 +772,9 @@ def _enforce_size_limit(
     two levels under ``data``, a big list cut before small ones, each
     keeping the end ``limit`` keeps (``catalog.response._limit_records``),
     the newest when the order of the records can be read, the first records
-    otherwise. ``meta.truncated`` reports it. The cut runs only off the
+    otherwise. ``meta.truncated`` reports it. A list of price bars is first
+    written as compact rows (``catalog.bar_rows``), which often fits with
+    nothing cut. The cut runs only off the
     event loop, on the shaping pool: ``SugraClient.request`` and
     call_endpoint send an oversized response there. On the event loop,
     where only the error payloads call_endpoint returns as they came are
@@ -867,7 +869,9 @@ async def _gate_off_loop(payload: Any, url: str, start: float) -> Any:
     return await _cut_on_pool(partial(_enforce_size_limit, payload, url, start=start), url)
 
 
-async def _cut_on_pool(call: Callable[[], Any], url: str, *, clocks: int = 1) -> Any:
+async def _cut_on_pool(
+    call: Callable[[], Any], url: str, *, clocks: int = 1, endpoint: Any = None
+) -> Any:
     """Run a size-gating job on the shaping pool and wait for it within a
     bound; server_busy when the pool is full.
 
@@ -881,7 +885,8 @@ async def _cut_on_pool(call: Callable[[], Any], url: str, *, clocks: int = 1) ->
     answers ``response_too_large`` with the size message alone. ``clocks``
     counts the clocks the job runs one after the other: one for a cut
     alone, two for call_endpoint, whose fields projection runs on its own
-    MAX_SHAPING_SECONDS clock before the cut starts its own. So the client
+    MAX_SHAPING_SECONDS clock before the cut starts its own. ``endpoint`` is
+    the catalog entry whose parameters that refusal names. So the client
     waits at most the longer of the first wait and that run bound after
     the start; with the shipped numbers (2.5 s, then 5.5 s or 10.5 s from
     the start) the run bound is always the longer.
@@ -930,7 +935,7 @@ async def _cut_on_pool(call: Callable[[], Any], url: str, *, clocks: int = 1) ->
         return task.result()
     # Cancelling the wait on a running job only drops its result.
     task.cancel()
-    return refuse_unmeasured(url, MAX_RESPONSE_CHARS)
+    return refuse_unmeasured(url, MAX_RESPONSE_CHARS, endpoint)
 
 
 class SugraClient:

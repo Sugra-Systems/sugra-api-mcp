@@ -559,6 +559,23 @@ def _shape_and_gate(
     return _enforce_size_limit(shaped, path, unshaped=payload, endpoint=endpoint)
 
 
+# The parameters the calling tool takes, when it takes fewer than the
+# operation (a typed tool can leave some out); None for call_endpoint. A
+# ContextVar like _FETCH_SELECTION, so call_operation keeps call_endpoint's
+# parameter list.
+ACCEPTED_PARAMS: ContextVar[frozenset[str] | None] = ContextVar("accepted_params", default=None)
+
+
+def _accepted_only(endpoint: Any) -> Any:
+    """The catalog entry with only the parameters the calling tool takes, so
+    a hint names none that tool would refuse."""
+    accepted = ACCEPTED_PARAMS.get()
+    if accepted is None:
+        return endpoint
+    kept = [parameter for parameter in endpoint.parameters if parameter.name in accepted]
+    return endpoint.model_copy(update={"parameters": kept})
+
+
 def _resolve_path(path: str, params: dict[str, Any]) -> str:
     resolved = path
     for name, value in params.items():
@@ -1258,11 +1275,13 @@ async def call_operation(
         # event loop; a full pool answers server_busy. The wait is bounded
         # by two clocks, the fields projection's and then the cut's, plus a
         # grace; past it the plain size refusal answers (client._cut_on_pool).
+        hinted = _accepted_only(endpoint)
         return await _cut_on_pool(
             partial(_shape_and_gate, payload, path, limit, fields, include_raw,
-                    endpoint=endpoint, selection=_FETCH_SELECTION.get()),
+                    endpoint=hinted, selection=_FETCH_SELECTION.get()),
             path,
             clocks=2,
+            endpoint=hinted,
         )
     except ProjectionTooLargeError as exc:
         return projection_too_large_error(

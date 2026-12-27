@@ -8,6 +8,7 @@ known_failure queries are reported in their own bucket and never fail a run.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,26 @@ def selection_ok(spec: dict[str, Any], called_tools: list[str]) -> bool:
     if _set_satisfied(spec["required_tools"], spec, called):
         return True
     return any(_set_satisfied(alt, spec, called) for alt in spec.get("alt_tools") or [])
+
+
+def fits_or_names(result: Any, names: list[str]) -> bool:
+    """True when a list answer came back whole, or was cut or refused for its
+    size with every one of these parameters named. With no names (an operation
+    without parameters) the advice must name none."""
+    if not isinstance(result, dict):
+        return False
+    if result.get("error") is not None:
+        if result["error"] != "response_too_large":
+            return False
+        advice = result.get("message") or ""
+    else:
+        meta = result.get("meta")
+        cut = meta.get("truncated") if isinstance(meta, dict) else None
+        if cut is None:
+            return "data" in result
+        advice = cut.get("retry_hint") or ""
+    named = set(re.findall(r"params\.(\w+)", advice))
+    return set(names) <= named if names else not named
 
 
 def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:

@@ -66,6 +66,12 @@ Custom dimensions captured per MCP tool invocation:
     enduser.id           - the Azure user_AuthenticatedId column:
                            the numeric OAuth user id as a decimal string, OAuth
                            callers only. Absent for a sugra_ key
+    mcp.result.original_count - integer count of records in the largest list
+                           the size cap cut, as the API sent it; only on a
+                           result that was cut (meta.truncated)
+    mcp.result.kept_count - integer count of the records kept of that list.
+                           The two counts alone: never the list's path, its
+                           dates or the hint
     mcp.duration_ms      - integer ms wall-clock from before-call to
                            after-return
     mcp.api.requests     - integer count of the Sugra API requests the call
@@ -1212,6 +1218,27 @@ def _stamp_failure(
     _safe_status_error(span)
 
 
+# meta.truncated's reason, catalog/size_cut.py CUT_REASON; a test holds them equal.
+_CUT_REASON = "exceeds_response_size_cap"
+
+
+def _cut_counts(result: Any) -> dict[str, int]:
+    """The span attributes of a result the size cap cut: how many records
+    its largest cut list had and how many it kept, as catalog/size_cut.py
+    wrote them in meta.truncated. Whole numbers only, and both or neither, so
+    nothing else of the notice can reach a span."""
+    if not isinstance(result, dict):
+        return {}
+    meta = result.get("meta")
+    notice = meta.get("truncated") if isinstance(meta, dict) else None
+    if not isinstance(notice, dict) or notice.get("reason") != _CUT_REASON:
+        return {}
+    original, kept = notice.get("original_count"), notice.get("kept_count")
+    if type(original) is not int or type(kept) is not int or not 0 <= kept <= original:
+        return {}
+    return {"mcp.result.original_count": original, "mcp.result.kept_count": kept}
+
+
 def _stamp_returned(
     span: Any,
     result: Any,
@@ -1233,6 +1260,13 @@ def _stamp_returned(
         busy_scope = _busy_scope_of(error_code, _payload_scope(result))
         if busy_scope is not None:
             _safe_attr(span, "mcp.busy.scope", busy_scope)
+    if success:
+        try:
+            for key, value in _cut_counts(result).items():
+                _safe_attr(span, key, value)
+        except Exception:
+            # Telemetry must never break the tool result.
+            pass
     if result_attrs is not None and success:
         try:
             for key, value in result_attrs(result).items():

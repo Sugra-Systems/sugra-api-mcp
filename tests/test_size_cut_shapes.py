@@ -38,6 +38,7 @@ from tests.size_cut_bodies import (
     market_calendar,
     notice,
     quotes_history,
+    records_of,
     size_cut_module,
     weather,
 )
@@ -62,10 +63,10 @@ async def test_quote_history_under_data_data_keeps_the_newest_bars(monkeypatch) 
 
     assert "error" not in result
     assert _fits(result)
-    kept = result["data"]["data"]
+    kept = records_of(result["data"]["data"])
     cut = notice(result)
     assert cut["reason"] == "exceeds_response_size_cap"
-    assert cut["path"] == "data.data"
+    assert cut["path"] == "data.data.rows"
     assert cut["order"] == "asc" and cut["kept_end"] == "newest"
     assert cut["original_count"] == 2000 and cut["kept_count"] == len(kept) < 2000
     assert kept == body["data"]["data"][-len(kept):]
@@ -274,7 +275,7 @@ async def test_off_the_loop_the_same_response_is_cut() -> None:
 
     assert "error" not in result
     assert _fits(result)
-    assert result["data"][-1] == body["data"][-1]
+    assert records_of(result["data"])[-1] == body["data"][-1]
 
 
 async def test_the_client_cuts_any_shape_on_the_shaping_pool() -> None:
@@ -290,11 +291,11 @@ async def test_the_client_cuts_any_shape_on_the_shaping_pool() -> None:
             await client.aclose()
 
     cut_nested, cut_flat, cut_bare = results
-    assert notice(cut_nested)["path"] == "data.data" and _fits(cut_nested)
-    assert cut_nested["data"]["data"][-1] == nested["data"]["data"][-1]
-    assert notice(cut_flat)["path"] == "data" and _fits(cut_flat)
-    assert notice(cut_bare)["path"] == "data" and _fits(cut_bare)
-    assert cut_bare["data"][-1] == bare[-1]
+    assert notice(cut_nested)["path"] == "data.data.rows" and _fits(cut_nested)
+    assert records_of(cut_nested["data"]["data"])[-1] == nested["data"]["data"][-1]
+    assert notice(cut_flat)["path"] == "data.rows" and _fits(cut_flat)
+    assert notice(cut_bare)["path"] == "data.rows" and _fits(cut_bare)
+    assert records_of(cut_bare["data"])[-1] == bare[-1]
 
 
 async def test_one_record_over_the_cap_is_refused_in_characters(monkeypatch) -> None:
@@ -311,7 +312,8 @@ async def test_one_record_over_the_cap_is_refused_in_characters(monkeypatch) -> 
     record = chars(body["data"][0])
     assert result["retry_hint"] == (
         f"One record at data is larger than the limit by itself, about {record:,} characters. "
-        "Pass fields naming only the keys you need from each record."
+        "Pass fields naming only the keys you need from each record. "
+        "For a smaller answer, pass a narrower params.start to params.end."
     )
 
 
@@ -449,6 +451,6 @@ def test_a_bare_array_server_response_still_reaches_the_cut() -> None:
     result = _enforce_size_limit(body, "test://bare")
 
     assert isinstance(result, dict) and "error" not in result
-    assert notice(result)["path"] == "data"
+    assert notice(result)["path"] == "data.rows"
     assert _fits(result)
-    assert result["data"][-1] == body[-1]
+    assert records_of(result["data"])[-1] == body[-1]
