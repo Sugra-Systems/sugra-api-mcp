@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-12-27T11:35:57Z",
+  "built_at": "2026-12-27T17:56:31Z",
   "endpoint_count": 1710,
   "endpoints": [
     {
@@ -71073,44 +71073,53 @@
       "toolset": "predictions"
     },
     {
-      "description": "Historical price data for a market token. Intervals: 1h, 6h, 1d, 1w, 1m, all.",
+      "description": "Past prices of one outcome of a Polymarket market, oldest first. Each point is `t`, Unix seconds, and `p`, the implied probability (0.65 = 65% chance).",
       "method": "GET",
       "operation_id": "predictions_price_history_token_id",
       "parameters": [
         {
-          "description": "Token identifier or slug.",
-          "example": "ethereum",
+          "description": "Outcome token ID: one of `clob_token_ids` in /api/v1/predictions/markets.",
+          "example": "91347242536105459969213788769929618447748782724898414007495579710952664644740",
           "location": "path",
           "name": "token_id",
           "required": true,
           "schema": {
-            "description": "Token identifier or slug.",
+            "description": "Outcome token ID: one of `clob_token_ids` in /api/v1/predictions/markets.",
+            "pattern": "^[0-9]{1,80}$",
             "title": "Token Id",
             "type": "string"
           }
         },
         {
-          "description": "Time interval: 1h, 6h, 1d, 1w, 1m, all",
+          "description": "Period ending now: 1h, 6h, 1d, 1w, 1m (one month) or all.",
           "example": "1d",
           "location": "query",
           "name": "interval",
           "required": false,
           "schema": {
             "default": "1d",
-            "description": "Time interval: 1h, 6h, 1d, 1w, 1m, all",
+            "description": "Period ending now: 1h, 6h, 1d, 1w, 1m (one month) or all.",
+            "enum": [
+              "1h",
+              "6h",
+              "1d",
+              "1w",
+              "1m",
+              "all"
+            ],
             "title": "Interval",
             "type": "string"
           }
         },
         {
-          "description": "Data point granularity in minutes",
+          "description": "Minutes between points. The lowest is 5 for 1w, 10 for 1m and 180 for all; a lower value is raised to it.",
           "example": 60,
           "location": "query",
           "name": "fidelity",
           "required": false,
           "schema": {
             "default": 60,
-            "description": "Data point granularity in minutes",
+            "description": "Minutes between points. The lowest is 5 for 1w, 10 for 1m and 180 for all; a lower value is raised to it.",
             "maximum": 1440,
             "minimum": 1,
             "title": "Fidelity",
@@ -93289,6 +93298,99 @@
       "toolset": "fixed_income"
     },
     {
+      "description": "A Moscow Exchange price and its counterpart price or rate, their gap, its history and its mean, minimum and maximum for one of five pairs: br-bz (Brent), gd-gc (gold), si-cbr and si-usdrub-tom (US dollar in rubles) and cnyrub-tom-cross (yuan in rubles). Prices are delayed: use the gap to find differences, not to execute trades.",
+      "method": "GET",
+      "operation_id": "futures_cross_market_pair",
+      "parameters": [
+        {
+          "description": "Pair code: br-bz, gd-gc, si-cbr, si-usdrub-tom, cnyrub-tom-cross.",
+          "location": "path",
+          "name": "pair",
+          "required": true,
+          "schema": {
+            "description": "Pair code: br-bz, gd-gc, si-cbr, si-usdrub-tom, cnyrub-tom-cross.",
+            "examples": [
+              "br-bz"
+            ],
+            "title": "Pair",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Step of the history: 1h or 1d.",
+          "location": "query",
+          "name": "interval",
+          "required": false,
+          "schema": {
+            "default": "1d",
+            "description": "Step of the history: 1h or 1d.",
+            "enum": [
+              "1h",
+              "1d"
+            ],
+            "examples": [
+              "1d"
+            ],
+            "title": "Interval",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Period the history and the statistics cover, back from today.",
+          "location": "query",
+          "name": "period",
+          "required": false,
+          "schema": {
+            "default": "1mo",
+            "description": "Period the history and the statistics cover, back from today.",
+            "enum": [
+              "5d",
+              "1mo",
+              "3mo",
+              "6mo",
+              "1y"
+            ],
+            "examples": [
+              "1mo"
+            ],
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Most recent history rows to return; the statistics always cover the whole period.",
+          "location": "query",
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 30,
+            "description": "Most recent history rows to return; the statistics always cover the whole period.",
+            "examples": [
+              30
+            ],
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        }
+      ],
+      "path": "/api/v2/futures/cross-market/{pair}",
+      "request_body_required": false,
+      "required_parameters": [
+        "pair"
+      ],
+      "source_family": "markets",
+      "sources": [
+        "markets"
+      ],
+      "summary": "Gap between a Moscow Exchange price and its counterpart",
+      "tags": [
+        "Finance"
+      ],
+      "toolset": "markets"
+    },
+    {
       "description": "The answer gives daily contracts traded and open interest across the whole exchange by asset class, for futures and options together, futures alone or options alone. It also states the first and newest trading day of the stored history.",
       "method": "GET",
       "operation_id": "futures_exchange_volume",
@@ -93766,6 +93868,7 @@
         "australian dollar",
         "canadian dollar",
         "new zealand dollar",
+        "offshore chinese yuan (usd/cnh)",
         "u.s. dollar index",
         "bitcoin",
         "ether",
@@ -93869,6 +93972,7 @@
         "australian dollar",
         "canadian dollar",
         "new zealand dollar",
+        "offshore chinese yuan (usd/cnh)",
         "u.s. dollar index",
         "bitcoin",
         "ether",
@@ -93984,6 +94088,7 @@
         "australian dollar",
         "canadian dollar",
         "new zealand dollar",
+        "offshore chinese yuan (usd/cnh)",
         "u.s. dollar index",
         "bitcoin",
         "ether",
@@ -94213,6 +94318,7 @@
         "australian dollar",
         "canadian dollar",
         "new zealand dollar",
+        "offshore chinese yuan (usd/cnh)",
         "u.s. dollar index",
         "bitcoin",
         "ether",
@@ -96422,84 +96528,6 @@
         "markets"
       ],
       "summary": "Market IDs (commodities, currencies, etc.)",
-      "tags": [
-        "Finance"
-      ],
-      "toolset": "markets"
-    },
-    {
-      "description": "Returns the historical implied-probability price series for one or more prediction markets. The markets parameter is required; start_ts, interval and fidelity set the start, the update interval and the granularity.",
-      "method": "GET",
-      "operation_id": "market_predictions_prices",
-      "parameters": [
-        {
-          "description": "Market ID(s)",
-          "example": "KXELECPRES-24NOV05",
-          "location": "query",
-          "name": "markets",
-          "required": true,
-          "schema": {
-            "description": "Market ID(s)",
-            "title": "Markets",
-            "type": "string"
-          }
-        },
-        {
-          "description": "Start timestamp",
-          "example": "2024-01-01T00:00:00Z",
-          "location": "query",
-          "name": "start_ts",
-          "required": false,
-          "schema": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Start timestamp",
-            "title": "Start Ts"
-          }
-        },
-        {
-          "description": "Update interval (latest, 24h, 1w, 1m, 3m, 1y).",
-          "example": "1d",
-          "location": "query",
-          "name": "interval",
-          "required": false,
-          "schema": {
-            "default": "1d",
-            "description": "Update interval (latest, 24h, 1w, 1m, 3m, 1y).",
-            "title": "Interval",
-            "type": "string"
-          }
-        },
-        {
-          "description": "Data point granularity setting.",
-          "example": "LOW",
-          "location": "query",
-          "name": "fidelity",
-          "required": false,
-          "schema": {
-            "default": "LOW",
-            "description": "Data point granularity setting.",
-            "title": "Fidelity",
-            "type": "string"
-          }
-        }
-      ],
-      "path": "/api/v2/market/predictions/prices",
-      "request_body_required": false,
-      "required_parameters": [
-        "markets"
-      ],
-      "source_family": "markets",
-      "sources": [
-        "markets"
-      ],
-      "summary": "Prediction market price history",
       "tags": [
         "Finance"
       ],
@@ -102300,5 +102328,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "082653f7167941c9ea7b70984801ac029914e27425fd78074ef406befadd33c2"
+  "spec_sha256": "0390507cfbbfa5f3ca65ce813a2ac57cc06dd87761a83f802bc4f56413820e49"
 }
