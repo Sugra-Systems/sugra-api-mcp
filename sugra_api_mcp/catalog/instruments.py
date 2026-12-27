@@ -10,7 +10,12 @@ and a currency future listed in the US in =F (CNH=F, 6E=F). An agent that
 could not build the symbol from the trader's words concluded the data was
 not there, while every leg answered. This module reads those names and
 gives the symbol each one is called by and the operations that serve it, so
-search ranks those operations first and hands the symbol over.
+search ranks those operations first and hands the symbol over. Within one
+query the instruments come in the order the query names them, the quote
+operations first for each. The one exception is a basis question: the
+instrument of the exchange's basis operation, which takes the bare root, is
+ranked ahead of every other instrument, the quote of the same contract
+included, because the question asked for the basis.
 
 Every form below was checked against the live API on 2026-12-25: the
 futures contracts, perpetual futures, shares, index and OFZ bond through
@@ -67,12 +72,16 @@ _MONTHLY_ROOTS: dict[str, tuple[frozenset[str], str]] = {
     "BR": (frozenset({"BR"}), "Brent crude futures"),
 }
 _ROOTS = {**_QUARTERLY_ROOTS, **_MONTHLY_ROOTS}
-# A root written as a trader writes it, mixed case, names the contract
-# whatever else the query says once a second such root or the rouble stands
-# beside it ("Si/Cr spread").
-_TRADER_CASE_ROOTS: frozenset[str] = frozenset({"Si", "Eu", "Cr"})
-# The roots the exchange's basis operation takes as its `root` value.
+# The roots the exchange's basis operation takes as its `root` value, written
+# as the symbol writes them. The one list of the futures roots a trader names
+# in a query: the trader-case spellings below come out of it.
 _BASIS_ROOTS: tuple[str, ...] = ("Si", "Eu", "CR")
+# A root written as a trader writes it, mixed case (Si, Eu, Cr), names the
+# contract whatever else the query says once a second such root or the rouble
+# stands beside it ("Si/Cr spread").
+_TRADER_CASE_ROOTS: frozenset[str] = frozenset(
+    spelling for root in _BASIS_ROOTS for spelling in _ROOTS[root][0] if spelling.istitle()
+)
 
 # Perpetual futures: one symbol each, no month.
 _PERPETUALS: dict[str, str] = {
@@ -148,6 +157,7 @@ class Instrument:
     name: str                   # the words of the query that named it
     next_symbol: str | None = None  # the following contract, for a dated future
     position: int = 0           # where the query names it, for the order
+    basis: bool = False         # the basis operation's instrument: ranked first
 
     def entry(self) -> dict[str, str]:
         """The instrument as a search hit lists it."""
@@ -199,6 +209,13 @@ def _root_instrument(root: str, today: date, name: str, position: int,
 def _root_of(spelling: str) -> str | None:
     """The futures root a spelling names, as the symbol writes it."""
     return next((root for root, (spellings, _) in _ROOTS.items() if spelling in spellings), None)
+
+
+def _basis_root_of(spelling: str) -> str | None:
+    """The root the basis operation takes for a spelling, in any letter case:
+    the question already asks for a basis in Russia, so "EU" and "SI" name the
+    roots Eu and Si there, as they do not on the quote operations."""
+    return next((root for root in _BASIS_ROOTS if root.upper() == spelling.upper()), None)
 
 
 def _contract_instrument(match: re.Match[str], operations: tuple[str, ...]) -> Instrument | None:
@@ -281,13 +298,18 @@ def detect_instruments(query: str, today: date) -> list[Instrument]:
             add(Instrument(_OFZ_EXAMPLE, "OFZ bond 26238; each issue is SU<issue>RMFS<n>.ME",
                            listed_operations, text, position=word.start()))
     # A basis question that names a root asks for the exchange's basis
-    # operation, which takes the bare root as `root` (Si), not a contract.
+    # operation, which takes the bare root as `root` (Si), not a contract. The
+    # root is read in any letter case, and from a contract the query writes out
+    # (SiH7, SiH7.ME) as well as from the bare word; the contract keeps its own
+    # quote instrument beside the basis route.
     if _BASIS_RE.search(query) and (on_exchange or _RUSSIA_RE.search(query)):
-        for word in words:
-            root = _root_of(word.group())
-            if root in _BASIS_ROOTS and word.start() not in claimed:
+        named = [(word.group(), word.start()) for word in words if word.start() not in claimed]
+        named += [(match.group(1), match.start()) for match in _CONTRACT_RE.finditer(query)]
+        for spelling, position in sorted(named, key=lambda item: item[1]):
+            root = _basis_root_of(spelling)
+            if root is not None:
                 add(Instrument(root, f"{_ROOTS[root][1]} basis against spot: pass {root} as root",
-                               _BASIS_OPERATIONS, word.group(), position=word.start()))
+                               _BASIS_OPERATIONS, spelling, position=position, basis=True))
     # A share code only beside the exchange's name: a root or a .ME symbol
     # alone does not make every word in capitals a share.
     if _EXCHANGE_WORDS_RE.search(query):
@@ -331,4 +353,4 @@ def detect_instruments(query: str, today: date) -> list[Instrument]:
     # A basis route leads: the question asked for the basis, so the quote of
     # the same contract comes after it.
     return sorted(found.values(), key=lambda instrument: (
-        instrument.operations != _BASIS_OPERATIONS, instrument.position))[:MAX_INSTRUMENTS]
+        not instrument.basis, instrument.position))[:MAX_INSTRUMENTS]
