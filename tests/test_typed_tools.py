@@ -203,6 +203,11 @@ def test_the_instructions_carry_the_cross_market_recipe() -> None:
         "forward points and the interest rate",
         "One time zone",
         "Roll days marked",
+        # A roll day's change is the step between two contracts plus a real
+        # move: only the step comes out, and an adjusted series has none.
+        "step between the two contracts' prices",
+        "already roll-adjusted",
+        "keep the rest of that day's change",
         "against its own history",
         "does not apply to the legs",
         "say which one is missing",
