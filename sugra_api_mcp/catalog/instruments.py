@@ -30,6 +30,7 @@ QUOTE_OPERATION = "quotes_symbol_price"
 HISTORY_OPERATION = "quotes_symbol_historical"
 CHART_OPERATION = "market_chart_symbol"
 BATCH_OPERATION = "market_batch_quotes"
+BASIS_OPERATION = "futures_root_me_basis"
 
 # The operations that take each kind of symbol, the current quote first.
 # A question that asks for a series takes the history first.
@@ -38,6 +39,7 @@ _LISTED_SERIES_OPERATIONS = (HISTORY_OPERATION, QUOTE_OPERATION)
 # A pair or an =F future: the chart serves its bars, current and past, and
 # the batch quotes its current quote.
 _PAIR_OPERATIONS = (CHART_OPERATION, BATCH_OPERATION)
+_BASIS_OPERATIONS = (BASIS_OPERATION,)
 
 # Instruments read from one query, at most; the rest are left out.
 MAX_INSTRUMENTS = 8
@@ -69,6 +71,8 @@ _ROOTS = {**_QUARTERLY_ROOTS, **_MONTHLY_ROOTS}
 # whatever else the query says once a second such root or the rouble stands
 # beside it ("Si/Cr spread").
 _TRADER_CASE_ROOTS: frozenset[str] = frozenset({"Si", "Eu", "Cr"})
+# The roots the exchange's basis operation takes as its `root` value.
+_BASIS_ROOTS: tuple[str, ...] = ("Si", "Eu", "CR")
 
 # Perpetual futures: one symbol each, no month.
 _PERPETUALS: dict[str, str] = {
@@ -84,6 +88,11 @@ _EXCHANGE_WORDS_RE = re.compile(
     r"\b(?:moex|forts|mosbirzha|moscow\s+exchange|russian\s+(?:exchange|futures|stocks?|shares))\b",
     re.IGNORECASE,
 )
+# A basis question ("basis points" is a unit of a rate, no basis to a spot) and
+# the words that place it in Russia: a root beside both is the root of the
+# exchange's basis operation, whether or not the exchange is named.
+_BASIS_RE = re.compile(r"\bbasis\b(?!\s+points?\b)", re.IGNORECASE)
+_RUSSIA_RE = re.compile(r"\b(?:moscow|russia|russian)\b", re.IGNORECASE)
 _ROUBLE_RE = re.compile(r"\b(?:RUB|rubles?|roubles?)\b", re.IGNORECASE)
 _LISTED_SUFFIX_RE = re.compile(r"\b([A-Za-z0-9_]{1,20}(?:\.[A-Za-z0-9]{1,10}){0,2})\.ME\b")
 _CONTRACT_RE = re.compile(r"\b(Si|SI|si|Eu|CR|Cr|cr|RI|MX|BR)([FGHJKMNQUVXZ])(\d)(\.ME)?\b")
@@ -271,6 +280,14 @@ def detect_instruments(query: str, today: date) -> list[Instrument]:
         elif on_exchange and text.upper() == "OFZ":
             add(Instrument(_OFZ_EXAMPLE, "OFZ bond 26238; each issue is SU<issue>RMFS<n>.ME",
                            listed_operations, text, position=word.start()))
+    # A basis question that names a root asks for the exchange's basis
+    # operation, which takes the bare root as `root` (Si), not a contract.
+    if _BASIS_RE.search(query) and (on_exchange or _RUSSIA_RE.search(query)):
+        for word in words:
+            root = _root_of(word.group())
+            if root in _BASIS_ROOTS and word.start() not in claimed:
+                add(Instrument(root, f"{_ROOTS[root][1]} basis against spot: pass {root} as root",
+                               _BASIS_OPERATIONS, word.group(), position=word.start()))
     # A share code only beside the exchange's name: a root or a .ME symbol
     # alone does not make every word in capitals a share.
     if _EXCHANGE_WORDS_RE.search(query):
@@ -311,4 +328,7 @@ def detect_instruments(query: str, today: date) -> list[Instrument]:
             quoted = "USD/CNH" if currency == _OFFSHORE else f"{currency}/USD"
             add(Instrument(future, f"{quoted} futures, front month", _PAIR_OPERATIONS,
                            name, position=position))
-    return sorted(found.values(), key=lambda instrument: instrument.position)[:MAX_INSTRUMENTS]
+    # A basis route leads: the question asked for the basis, so the quote of
+    # the same contract comes after it.
+    return sorted(found.values(), key=lambda instrument: (
+        instrument.operations != _BASIS_OPERATIONS, instrument.position))[:MAX_INSTRUMENTS]

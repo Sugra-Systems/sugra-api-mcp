@@ -192,6 +192,63 @@ def test_the_traders_query_ranks_every_leg() -> None:
     assert [entry["symbol"] for entry in hits[2]["instruments"]] == ["CNH=X", "CNH=F"]
 
 
+# ---- A basis question that names a root ----
+
+
+@pytest.mark.parametrize("query,root", [
+    ("Si USDCNH basis Moscow", "Si"),
+    ("Si basis Moscow", "Si"),
+    ("CR basis Moscow", "CR"),
+    ("Eu basis Moscow", "Eu"),
+    ("cr basis Russia", "CR"),
+])
+def test_a_basis_question_ranks_the_basis_route_first_with_its_root(query: str, root: str) -> None:
+    top = _top(query, limit=3)[0]
+    assert top["operation_id"] == "futures_root_me_basis"
+    assert top["instruments"][0]["symbol"] == root
+    assert "first:instrument" in top["why"]
+    assert f"pass {root} as root" in top["instruments"][0]["instrument"]
+
+
+def test_the_basis_route_leads_the_pair_a_basis_question_names() -> None:
+    hits = _top("Si USDCNH basis Moscow", limit=3)
+    assert [hit["operation_id"] for hit in hits] == [
+        "futures_root_me_basis", "market_chart_symbol", "market_batch_quotes",
+    ]
+    assert hits[1]["instruments"] == [{"symbol": "CNH=X", "instrument": "USD/CNH spot rate"}]
+
+
+def test_a_basis_question_beside_the_exchange_lists_the_basis_before_the_quote() -> None:
+    hits = _top("MOEX Si basis", limit=3)
+    assert [hit["operation_id"] for hit in hits] == [
+        "futures_root_me_basis", "quotes_symbol_price", "quotes_symbol_historical",
+    ]
+    assert hits[1]["instruments"][0]["symbol"] == "SiH7.ME"
+
+
+@pytest.mark.parametrize("query,expected", [
+    ("Si basis Moscow", ["Si"]),
+    ("Si Eu basis Moscow", ["Si", "Eu", "SiH7.ME", "EuH7.ME"]),
+    ("MOEX Si basis", ["Si", "SiH7.ME"]),
+    # The basis route serves Si, Eu and CR only.
+    ("RI basis MOEX", ["RIH7.ME"]),
+    # No basis asked, or none placed in Russia, or a unit of a rate: no root.
+    ("Si Moscow", []),
+    ("Si basis", []),
+    ("EU basis Moscow", []),
+    ("Si basis points Moscow", []),
+    ("silver futures SI basis", []),
+])
+def test_the_basis_root_a_query_names(query: str, expected: list[str]) -> None:
+    assert _symbols(query) == expected
+
+
+def test_a_basis_hint_names_no_exchange_or_supplier() -> None:
+    [entry] = [instrument.instrument for instrument in detect_instruments("Si basis Moscow", CHRISTMAS)]
+    for word in ("MOEX", "Moscow", "CME"):
+        assert word.lower() not in entry.lower(), entry
+
+
 def test_search_without_an_instrument_lists_none() -> None:
     for hit in _top("EUR USD exchange rate", limit=10) + _top("silver futures SI", limit=10):
         assert "instruments" not in hit
