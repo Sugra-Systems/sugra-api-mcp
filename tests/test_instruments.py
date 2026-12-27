@@ -252,9 +252,26 @@ def test_a_basis_question_beside_the_exchange_lists_the_basis_before_the_quote()
     ("SiH7 Moscow", ["SiH7.ME"]),
     ("Si basis points Moscow", []),
     ("silver futures SI basis", []),
+    # Another exchange is not Moscow: SI there is silver, not the Si root.
+    ("SI basis CME", []),
+    ("Eu basis on CME", []),
 ])
 def test_the_basis_root_a_query_names(query: str, expected: list[str]) -> None:
     assert _symbols(query) == expected
+
+
+@pytest.mark.parametrize("query,words", [
+    ("Si basis Moscow", "Si"),
+    ("SI basis Moscow", "SI"),
+    # A written contract names the basis route by the whole contract.
+    ("SiH7 basis Moscow", "SiH7"),
+    ("SiH7.ME basis Moscow", "SiH7.ME"),
+    ("CRM7 basis Moscow", "CRM7"),
+])
+def test_the_basis_instrument_carries_the_words_that_named_it(query: str, words: str) -> None:
+    basis = [instrument for instrument in detect_instruments(query, CHRISTMAS) if instrument.basis]
+    assert [instrument.name for instrument in basis] == [words]
+    assert f"name:{words}" in _top(query, limit=1)[0]["why"]
 
 
 def test_a_basis_question_with_a_contract_keeps_the_quote_after_the_basis() -> None:
