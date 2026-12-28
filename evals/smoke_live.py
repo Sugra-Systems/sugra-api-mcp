@@ -44,11 +44,11 @@ from evals.scoring import fits_or_names
 EXPECTED_HOSTED_TOOL_COUNT = 11
 COMPANY_SNAPSHOT_COST = 2
 # Operations whose default answer is a large list, each with the parameters
-# its advice has to name; the last takes none.
+# its advice has to name.
 LARGE_LISTS = {
     "predictions_events": ["markets_limit"],
     "futures_roots": ["sector"],
-    "predictions_cross_venue": [],
+    "predictions_cross_venue": ["pairs_limit", "slug"],
 }
 
 CHECKS: list[tuple[str, bool, str]] = []
