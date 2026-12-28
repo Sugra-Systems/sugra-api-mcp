@@ -50,6 +50,15 @@ async def test_a_cut_events_answer_names_markets_limit(monkeypatch) -> None:
     assert "params.markets_limit" in notice(result)["retry_hint"]
 
 
+async def test_a_large_cross_venue_answer_names_its_pair_count_and_event_filter(monkeypatch) -> None:
+    cut = await call(monkeypatch, "predictions_cross_venue", events(30, 8))
+    refused = await call(monkeypatch, "predictions_cross_venue", events(3, 600))
+
+    assert refused["error"] == "response_too_large"
+    for text in (notice(cut)["retry_hint"], refused["message"]):
+        assert {"pairs_limit", "slug"} <= _named(text)
+
+
 async def test_a_cut_list_of_futures_roots_names_its_filters(monkeypatch) -> None:
     result = await call(monkeypatch, "futures_roots", _roots())
 
@@ -58,10 +67,11 @@ async def test_a_cut_list_of_futures_roots_names_its_filters(monkeypatch) -> Non
 
 
 async def test_an_operation_without_parameters_names_none(monkeypatch) -> None:
-    assert not load_catalog().get("predictions_cross_venue").parameters
+    # Read from the catalog: a named operation can gain a parameter.
+    bare = next(e.operation_id for e in load_catalog().endpoints if e.method == "GET" and not e.parameters)
 
-    cut = await call(monkeypatch, "predictions_cross_venue", events(30, 8))
-    refused = await call(monkeypatch, "predictions_cross_venue", events(3, 600))
+    cut = await call(monkeypatch, bare, events(30, 8))
+    refused = await call(monkeypatch, bare, events(3, 600))
 
     assert notice(cut)["retry_hint"].endswith(" The source returns this whole dataset in one response.")
     assert refused["error"] == "response_too_large"

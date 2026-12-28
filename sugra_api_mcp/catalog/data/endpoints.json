@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-12-27T17:56:31Z",
+  "built_at": "2026-12-28T05:07:46Z",
   "endpoint_count": 1710,
   "endpoints": [
     {
@@ -70045,10 +70045,51 @@
       "toolset": "environment"
     },
     {
-      "description": "Hand-matched binary questions quoted on Polymarket and Kalshi side by side, with each venue's YES/NO price, the implied-probability difference in points and basis points, a resolution note where the wording differs, and the fees caveat. NO is 1 minus YES. Quotes, not executable; fees are not netted.",
+      "description": "Hand-matched binary questions quoted on Polymarket and Kalshi side by side, with each venue's YES/NO price, the implied-probability difference in points and basis points, a resolution note where the wording differs, and the fees caveat. NO is 1 minus YES. Quotes, not executable; fees are not netted. Use slug to pick events and pairs_limit=0 to list them.",
       "method": "GET",
       "operation_id": "predictions_cross_venue",
-      "parameters": [],
+      "parameters": [
+        {
+          "description": "Filter by event slug, one or several separated by commas.",
+          "example": "nfl-champion-2027,nba-champion-2027",
+          "location": "query",
+          "name": "slug",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by event slug, one or several separated by commas.",
+            "title": "Slug"
+          }
+        },
+        {
+          "description": "Optional maximum pairs per event (0 = none); pair_count still gives each event's full number.",
+          "example": 5,
+          "location": "query",
+          "name": "pairs_limit",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional maximum pairs per event (0 = none); pair_count still gives each event's full number.",
+            "title": "Pairs Limit"
+          }
+        }
+      ],
       "path": "/api/v1/predictions/cross-venue",
       "request_body_required": false,
       "required_parameters": [],
@@ -102328,5 +102369,5 @@
     }
   ],
   "source": "https://sugra.ai/openapi.json",
-  "spec_sha256": "0390507cfbbfa5f3ca65ce813a2ac57cc06dd87761a83f802bc4f56413820e49"
+  "spec_sha256": "a516392b657bc1782c9e1e09e0334ffac048f088e028b6c99c4cb951eba35222"
 }
